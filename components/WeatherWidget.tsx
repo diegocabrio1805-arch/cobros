@@ -46,7 +46,7 @@ const WeatherWidget: React.FC = () => {
   const [showSearchDrop, setShowSearchDrop] = useState(false);
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
 
@@ -274,7 +274,7 @@ const WeatherWidget: React.FC = () => {
   return (
     <div className="flex-1 w-full max-w-4xl mx-auto xl:mx-0 flex flex-col relative group transition-all z-20">
       <div 
-        className={`w-full p-3 border border-white/10 shadow-xl flex gap-4 overflow-hidden relative transition-all duration-300 ${showHourly ? 'rounded-t-md rounded-b-none border-b-0' : 'rounded-md'}`}
+        className={`w-full p-3 border border-white/10 shadow-xl flex flex-col sm:flex-row gap-3 sm:gap-4 overflow-hidden relative transition-all duration-300 ${showHourly ? 'rounded-t-md rounded-b-none border-b-0' : 'rounded-md'}`}
         style={{
           backgroundImage: `url(${bgImage})`,
           backgroundSize: 'cover',
@@ -285,27 +285,38 @@ const WeatherWidget: React.FC = () => {
         <div className="absolute inset-0 bg-black/50 group-hover:bg-black/40 transition-colors pointer-events-none z-0"></div>
       
       {/* TODAY WEATHER */}
-      <div className="w-[240px] shrink-0 border-r border-white/20 pr-4 flex flex-col justify-center relative z-10 text-shadow-sm">
-        <div className="flex items-center justify-between mb-1.5">
+      <div className="w-full sm:w-[230px] shrink-0 pb-2.5 sm:pb-0 border-b sm:border-b-0 sm:border-r border-white/20 sm:pr-4 flex flex-col justify-center relative z-10 text-shadow-sm">
+        <div className="flex items-center justify-between mb-1.5 gap-2">
           <div 
-            className="flex items-center gap-1.5 text-slate-300 cursor-pointer hover:text-white transition-colors group/loc"
+            className="flex items-center gap-1.5 text-slate-300 cursor-pointer hover:text-white transition-colors group/loc min-w-0"
             onClick={handleResetLocation}
             title="Haz clic para cambiar la ubicación"
           >
-            <i className="fa-solid fa-location-dot text-[11px] text-emerald-400 group-hover/loc:scale-125 transition-transform"></i>
+            <i className="fa-solid fa-location-dot text-[11px] text-emerald-400 group-hover/loc:scale-125 transition-transform shrink-0"></i>
             <span className="text-[11px] font-bold uppercase tracking-widest truncate">{locationName}</span>
           </div>
-          <div className="flex items-center gap-1 text-[10px] font-bold text-blue-400 uppercase tracking-widest drop-shadow-md" title="Probabilidad de Lluvia">
-             <i className="fa-solid fa-droplet"></i>
-             <span>{current.precipitation_probability || 0}%</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 text-[10px] font-bold text-blue-400 uppercase tracking-widest drop-shadow-md" title="Probabilidad de Lluvia">
+               <i className="fa-solid fa-droplet"></i>
+               <span>{current.precipitation_probability || 0}%</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHourly(!showHourly)}
+              className="sm:hidden px-1.5 py-0.5 bg-black/40 hover:bg-black/60 rounded text-white/80 hover:text-white text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-colors"
+              title="Ver previsión por horas"
+            >
+              <span>Horas</span>
+              <i className={`fa-solid fa-chevron-${showHourly ? 'up' : 'down'} text-[8px]`}></i>
+            </button>
           </div>
         </div>
         <div className="flex items-center justify-center gap-4 py-0.5">
-          <div className="w-14 h-14 rounded-md bg-white/10 flex items-center justify-center text-white text-3xl shadow-inner shrink-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-md bg-white/10 flex items-center justify-center text-white text-2xl sm:text-3xl shadow-inner shrink-0">
             <i className={`fa-solid ${currentIcon}`}></i>
           </div>
           <div className="flex flex-col items-center justify-center">
-            <div className="text-5xl font-black text-white font-mono leading-none tracking-tighter drop-shadow-md">
+            <div className="text-4xl sm:text-5xl font-black text-white font-mono leading-none tracking-tighter drop-shadow-md">
               {Math.round(current.temperature_2m)}°
             </div>
             <div className="text-[11px] font-bold text-slate-200 uppercase tracking-widest leading-tight mt-1 text-center">
@@ -315,13 +326,14 @@ const WeatherWidget: React.FC = () => {
         </div>
       </div>
 
-      {/* 5-DAY FORECAST */}
-      <div className="flex-1 flex justify-between items-center relative z-10 px-2 overflow-x-auto custom-scrollbar">
+      {/* 5-DAY FORECAST — 5 columnas completas en móvil para ver todos los días sin recorte */}
+      <div className="w-full sm:flex-1 grid grid-cols-5 sm:flex sm:justify-between items-center gap-1 relative z-10 px-0 sm:px-2">
         {[1, 2, 3, 4, 5].map((index) => {
           if (!daily || !daily.time || !daily.time[index]) return null;
           const dateStr = daily.time[index];
           const dateObj = new Date(dateStr + "T00:00:00");
           let dayName = new Intl.DateTimeFormat('es', { weekday: 'short' }).format(dateObj);
+          dayName = dayName.replace('.', '');
           dayName = dayName.charAt(0).toUpperCase() + dayName.slice(1);
           
           const code = daily.weather_code[index];
@@ -332,9 +344,9 @@ const WeatherWidget: React.FC = () => {
           const rain = daily.precipitation_probability_max[index];
 
           return (
-            <div key={index} className="flex flex-col items-center justify-center gap-1.5 px-3 shrink-0">
-              <span className="text-[10px] font-bold text-slate-300 uppercase tracking-widest drop-shadow-sm">{dayName}</span>
-              <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm text-white hover:scale-110 hover:bg-white/20 transition-all cursor-help" title={`${maxTemp}° / ${minTemp}° - Lluvia: ${rain}%`}>
+            <div key={index} className="flex flex-col items-center justify-center gap-1 px-0.5 sm:px-3 shrink-0">
+              <span className="text-[10px] font-bold text-slate-200 uppercase tracking-wider drop-shadow-sm">{dayName}</span>
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/15 flex items-center justify-center text-xs sm:text-sm text-white hover:scale-110 hover:bg-white/25 transition-all cursor-help" title={`${maxTemp}° / ${minTemp}° - Lluvia: ${rain}%`}>
                 <i className={`fa-solid ${stat.icon} drop-shadow-md`}></i>
               </div>
               <div className="flex flex-col items-center gap-0 text-[10px] font-mono font-bold tracking-tighter leading-tight drop-shadow-sm">
@@ -347,8 +359,9 @@ const WeatherWidget: React.FC = () => {
       </div>
 
       <button 
+        type="button"
         onClick={() => setShowHourly(!showHourly)}
-        className="absolute bottom-0 right-0 w-6 h-6 bg-black/30 hover:bg-black/50 rounded-tl-md flex items-center justify-center text-white/70 hover:text-white transition-colors z-20"
+        className="hidden sm:flex absolute bottom-0 right-0 w-6 h-6 bg-black/30 hover:bg-black/50 rounded-tl-md items-center justify-center text-white/70 hover:text-white transition-colors z-20"
         title="Ver previsión por horas"
       >
          <i className={`fa-solid fa-chevron-${showHourly ? 'up' : 'down'} text-[10px]`}></i>
