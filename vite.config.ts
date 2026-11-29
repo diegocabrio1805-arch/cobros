@@ -19,7 +19,11 @@ export default defineConfig(({ mode }) => {
       },
     },
     plugins: [
-      nodePolyfills(),
+      // Fase B4: Limitar polyfills de Node solo a lo usado por xlsx-js-style (evita empaquetar crypto/http/zlib/os)
+      nodePolyfills({
+        include: ['buffer', 'stream', 'util', 'process'],
+        globals: { Buffer: true, global: true, process: true },
+      }),
       react(),
       legacy({
         targets: ['defaults', 'android >= 5', 'chrome >= 64'],

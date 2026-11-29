@@ -58,7 +58,53 @@ const isTransientNetworkOrServerError = (err: any): boolean => {
 
 let queueLock = Promise.resolve();
 
+// Fase B2 + B3: Mappers centralizados reutilizados por pullData e inyección directa Realtime
+const PAID_LOAN_SELECT_FIELDS = 'id, client_id, collector_id, branch_id, principal, interest_rate, total_installments, installment_value, total_amount, status, created_at, frequency, is_renewal, custom_holidays, deleted_at, updated_at, total_paid, balance, raw_data';
+
+const mapClientRow = (c: any): Client => ({
+    ...c, documentId: c.document_id, secondaryPhone: c.secondary_phone,
+    profilePic: c.profile_pic, housePic: c.house_pic, businessPic: c.business_pic,
+    documentPic: c.document_pic, domicilioLocation: c.domicilio_location,
+    creditLimit: c.credit_limit, allowCollectorLocationUpdate: c.allow_collector_location_update,
+    customNoPayMessage: c.custom_no_pay_message, isActive: c.is_active, isHidden: c.is_hidden,
+    addedBy: c.added_by, branchId: c.branch_id, createdAt: c.created_at, deletedAt: c.deleted_at,
+    ...(c.raw_data || {})
+});
+
+const mapLoanRow = (l: any): Loan => {
+    const isPaid = String(l.status || '').toLowerCase() === 'pagado';
+    return {
+        ...l, clientId: l.client_id, collectorId: l.collector_id, branchId: l.branch_id,
+        interestRate: l.interest_rate, totalInstallments: l.total_installments,
+        totalAmount: l.total_amount, installmentValue: l.installment_value,
+        totalPaid: l.total_paid || 0, balance: l.balance || 0,
+        createdAt: l.created_at, deletedAt: l.deleted_at,
+        isRenewal: l.is_renewal || false, frequency: l.frequency,
+        ...(l.raw_data || {}),
+        // Fase B2: Omitir el arreglo pesado de installments en préstamos ya Pagados
+        installments: isPaid ? [] : (Array.isArray(l.installments) ? l.installments : [])
+    };
+};
+
+const mapLogRow = (cl: any): CollectionLog => ({
+    ...cl, loanId: cl.loan_id, clientId: cl.client_id, branchId: cl.branch_id,
+    isVirtual: cl.is_virtual, isRenewal: cl.is_renewal, isOpening: cl.is_opening,
+    recordedBy: cl.recorded_by, collectorId: cl.collector_id, deletedAt: cl.deleted_at, isWatched: cl.is_watched
+});
+
+const mapExpenseRow = (e: any): Expense => ({ ...e, branchId: e.branch_id, addedBy: e.added_by });
+const mapIsolatedExpenseRow = (e: any): IsolatedExpense => ({ ...e, branchId: e.branch_id });
+const mapSimulatedOrderRow = (d: any): any => ({
+    id: d.id, clientId: d.client_id, clientName: d.client_name, principal: d.principal,
+    interestRate: d.interest_rate, installments: d.installments, totalAmount: d.total_amount,
+    installmentValue: d.installment_value, frequency: d.frequency, simulationDate: d.simulation_date,
+    table: d.table_data, collectorId: d.collector_id, branchId: d.branch_id,
+    createdAt: d.created_at, updated_at: d.updated_at
+});
+
 export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?: boolean) => void) => {
+    const onDataUpdatedRef = useRef(onDataUpdated);
+    onDataUpdatedRef.current = onDataUpdated;
     const [isSyncing, setIsSyncing] = useState(false);
     const [isFullSyncing, setIsFullSyncing] = useState(false);
     const [syncError, setSyncError] = useState<string | null>(null);
@@ -251,12 +297,29 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
                         const isDeleteEvent = payload.eventType === 'DELETE';
                         const isCriticalTable = ['collection_logs', 'loans', 'clients', 'deleted_items', 'expenses'].includes(payload.table);
 
+                        // Fase B3: Inyección directa de INSERT/UPDATE en tiempo real (<1s, sin re-consultar Supabase)
+                        if (!isDeleteEvent && payload.new && onDataUpdatedRef.current) {
+                            const row = payload.new as any;
+                            let directPatch: Partial<AppState> | null = null;
+                            if (payload.table === 'collection_logs') directPatch = { collectionLogs: [mapLogRow(row)] };
+                            else if (payload.table === 'loans') directPatch = { loans: [mapLoanRow(row)] };
+                            else if (payload.table === 'clients') directPatch = { clients: [mapClientRow(row)] };
+                            else if (payload.table === 'expenses') directPatch = { expenses: [mapExpenseRow(row)] };
+                            else if (payload.table === 'isolated_expenses') directPatch = { isolatedExpenses: [mapIsolatedExpenseRow(row)] };
+                            else if (payload.table === 'simulated_orders') directPatch = { simulatedOrders: [mapSimulatedOrderRow(row)] };
+
+                            if (directPatch) {
+                                onDataUpdatedRef.current(directPatch, false);
+                                return;
+                            }
+                        }
+
                         const triggerSync = async () => {
                             if (!isMounted) return; // 🛡️ Guard
                             try {
                                 const newData = await pullData(false);
-                                if (newData && onDataUpdated) {
-                                    onDataUpdated(newData, false);
+                                if (newData && onDataUpdatedRef.current) {
+                                    onDataUpdatedRef.current(newData, false);
                                 }
                             } catch (error) {
                                 console.error("[Realtime] Sync trigger failed:", error);
@@ -439,7 +502,9 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             }
 
             let clientsQuery: any = supabase.from('clients').select('id, document_id, name, phone, secondary_phone, address, added_by, branch_id, location, domicilio_location, credit_limit, allow_collector_location_update, custom_no_pay_message, is_active, is_hidden, created_at, updated_at, deleted_at, capital, current_balance').order('updated_at', { ascending: true });
-            let loansQuery: any = supabase.from('loans').select('*').order('updated_at', { ascending: true });
+            // Fase B2: Separar préstamos activos (con installments) de préstamos Pagados (sin installments en red ni RAM)
+            let activeLoansQuery: any = supabase.from('loans').select('*').neq('status', 'Pagado').order('updated_at', { ascending: true });
+            let paidLoansQuery: any = supabase.from('loans').select(PAID_LOAN_SELECT_FIELDS).eq('status', 'Pagado').order('updated_at', { ascending: true });
             let paymentsQuery: any = supabase.from('payments').select('*').order('updated_at', { ascending: true });
             let logsQuery: any = supabase.from('collection_logs').select('*').order('updated_at', { ascending: true });
             let profilesQuery = supabase.from('profiles').select('*').order('updated_at', { ascending: true });
@@ -447,7 +512,8 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
 
             if (currentUser && currentUser.role === 'Cobrador') {
                 clientsQuery = supabase.rpc('get_collector_clients', { p_collector_id: currentUser.id }).select('id, document_id, name, phone, secondary_phone, address, added_by, branch_id, location, domicilio_location, credit_limit, allow_collector_location_update, custom_no_pay_message, is_active, is_hidden, created_at, updated_at, deleted_at, capital, current_balance').order('updated_at', { ascending: true });
-                loansQuery = supabase.rpc('get_collector_loans', { p_collector_id: currentUser.id }).select('*').order('updated_at', { ascending: true });
+                activeLoansQuery = supabase.rpc('get_collector_loans', { p_collector_id: currentUser.id }).select('*').neq('status', 'Pagado').order('updated_at', { ascending: true });
+                paidLoansQuery = supabase.rpc('get_collector_loans', { p_collector_id: currentUser.id }).select(PAID_LOAN_SELECT_FIELDS).eq('status', 'Pagado').order('updated_at', { ascending: true });
                 paymentsQuery = supabase.rpc('get_collector_payments', { p_collector_id: currentUser.id }).select('*').order('updated_at', { ascending: true });
                 logsQuery = supabase.rpc('get_collector_logs', { p_collector_id: currentUser.id }).select('*').order('updated_at', { ascending: true });
             }
@@ -455,7 +521,8 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             const isAdminRole = !!currentUser && currentUser.role === 'Administrador';
             if (isAdminRole || isManagerRole) {
                 clientsQuery = clientsQuery.eq('branch_id', currentUser.id);
-                loansQuery = loansQuery.eq('branch_id', currentUser.id);
+                activeLoansQuery = activeLoansQuery.eq('branch_id', currentUser.id);
+                paidLoansQuery = paidLoansQuery.eq('branch_id', currentUser.id);
                 profilesQuery = profilesQuery.or(`id.eq.${currentUser.id},managed_by.eq.${currentUser.id}`);
             }
 
@@ -497,7 +564,8 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
 
             if (adjustedSyncTime && !fullSync) {
                 clientsQuery = clientsQuery.gt('updated_at', adjustedSyncTime);
-                loansQuery = loansQuery.gt('updated_at', adjustedSyncTime);
+                activeLoansQuery = activeLoansQuery.gt('updated_at', adjustedSyncTime);
+                paidLoansQuery = paidLoansQuery.gt('updated_at', adjustedSyncTime);
                 paymentsQuery = paymentsQuery.gt('updated_at', adjustedSyncTime);
                 logsQuery = logsQuery.gt('updated_at', adjustedSyncTime);
                 // NOTA: profiles (cobradores/gerentes) siempre se traen completos
@@ -549,16 +617,17 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             
             if (fullSync) await new Promise(r => setTimeout(r, 50));
             
-            // LOTE 2: Tablas Pesadas (Clientes y Préstamos)
+            // LOTE 2: Tablas Pesadas (Clientes y Préstamos — activos con cuotas + pagados sin JSON de cuotas)
             let clientsResult: any = { data: [] };
             let loansResult: any = { data: [] };
             try {
-                const [cRes, lRes] = await Promise.all([
+                const [cRes, activeLRes, paidLRes] = await Promise.all([
                     fetchAll(clientsQuery.abortSignal(controller.signal), 'clients'),
-                    fetchAll(loansQuery.abortSignal(controller.signal), 'loans')
+                    fetchAll(activeLoansQuery.abortSignal(controller.signal), 'loans_active'),
+                    fetchAll(paidLoansQuery.abortSignal(controller.signal), 'loans_paid')
                 ]);
                 clientsResult = cRes;
-                loansResult = lRes;
+                loansResult = { data: [...(activeLRes.data || []), ...(paidLRes.data || [])], error: null };
             } catch (err) {
                 console.error('[Sync] Lote 2 falló:', err);
                 throw err;
@@ -718,27 +787,11 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             // Yield thread before heavy object mapping to avoid hanging the UI
             await new Promise(r => setTimeout(r, 50));
             
-            const clients = await asyncMapInChunks(clientsResult.data || [], 500, (c: any) => ({
-                ...c, documentId: c.document_id, secondaryPhone: c.secondary_phone,
-                profilePic: c.profile_pic, housePic: c.house_pic, businessPic: c.business_pic,
-                documentPic: c.document_pic, domicilioLocation: c.domicilio_location,
-                creditLimit: c.credit_limit, allowCollectorLocationUpdate: c.allow_collector_location_update,
-                customNoPayMessage: c.custom_no_pay_message, isActive: c.is_active, isHidden: c.is_hidden,
-                addedBy: c.added_by, branchId: c.branch_id, createdAt: c.created_at, deletedAt: c.deleted_at,
-                ...(c.raw_data || {})
-            })) as Client[];
+            const clients = await asyncMapInChunks(clientsResult.data || [], 500, mapClientRow);
             
             await new Promise(r => setTimeout(r, 20));
             
-            const loans = await asyncMapInChunks(loansResult.data || [], 500, (l: any) => ({
-                ...l, clientId: l.client_id, collectorId: l.collector_id, branchId: l.branch_id,
-                interestRate: l.interest_rate, totalInstallments: l.total_installments,
-                totalAmount: l.total_amount, installmentValue: l.installment_value,
-                totalPaid: l.total_paid || 0, balance: l.balance || 0,
-                createdAt: l.created_at, deletedAt: l.deleted_at, installments: l.installments,
-                isRenewal: l.is_renewal || false, frequency: l.frequency,
-                ...(l.raw_data || {})
-            })) as Loan[];
+            const loans = await asyncMapInChunks(loansResult.data || [], 500, mapLoanRow);
 
             await new Promise(r => setTimeout(r, 20));
 
@@ -751,16 +804,12 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             const logsById = new Map<string, any>();
             rawLogs.forEach((cl: any) => logsById.set(cl.id, cl));
             deletedPaymentLogsData.forEach((cl: any) => { if (cl?.id && !logsById.has(cl.id)) logsById.set(cl.id, cl); });
-            const collectionLogs = await asyncMapInChunks(Array.from(logsById.values()), 500, (cl: any) => ({
-                ...cl, loanId: cl.loan_id, clientId: cl.client_id, branchId: cl.branch_id,
-                isVirtual: cl.is_virtual, isRenewal: cl.is_renewal, isOpening: cl.is_opening,
-                recordedBy: cl.recorded_by, collectorId: cl.collector_id, deletedAt: cl.deleted_at, isWatched: cl.is_watched
-            })) as CollectionLog[];
+            const collectionLogs = await asyncMapInChunks(Array.from(logsById.values()), 500, mapLogRow);
 
             await new Promise(r => setTimeout(r, 20));
 
-            const expenses = await asyncMapInChunks(expensesResult.data || [], 500, (e: any) => ({ ...e, branchId: e.branch_id, addedBy: e.added_by })) as Expense[];
-            const isolatedExpenses = await asyncMapInChunks(isolatedExpensesResult.data || [], 500, (e: any) => ({ ...e, branchId: e.branch_id })) as IsolatedExpense[];
+            const expenses = await asyncMapInChunks(expensesResult.data || [], 500, mapExpenseRow);
+            const isolatedExpenses = await asyncMapInChunks(isolatedExpensesResult.data || [], 500, mapIsolatedExpenseRow);
               console.log('[DEBUG] Profiles raw from Supabase:', profilesResult.data?.map(p => ({id: p.id, watch: p.watch_expires_at})));
             const users = await asyncMapInChunks(profilesResult.data || [], 50, (u: any) => ({ ...u, expiryDate: u.expiry_date, managedBy: u.managed_by, requiresLocation: u.requires_location, payConfig: u.pay_config, watchExpiresAt: u.watch_expires_at })) as unknown as User[];
             
@@ -770,7 +819,7 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             }, {} as Record<string, AppSettings>);
             
             const deletedItems = await asyncMapInChunks(deletedResult.data || [], 500, (d: any) => ({ id: d.id, tableName: d.table_name, recordId: d.record_id, branchId: d.branch_id, deletedAt: d.deleted_at })) as DeletedItem[];
-            const simulatedOrders = await asyncMapInChunks(simulatedOrdersResult.data || [], 500, (d: any) => ({ id: d.id, clientId: d.client_id, clientName: d.client_name, principal: d.principal, interestRate: d.interest_rate, installments: d.installments, totalAmount: d.total_amount, installmentValue: d.installment_value, frequency: d.frequency, simulationDate: d.simulation_date, table: d.table_data, collectorId: d.collector_id, branchId: d.branch_id, createdAt: d.created_at, updated_at: d.updated_at })) as any[];
+            const simulatedOrders = await asyncMapInChunks(simulatedOrdersResult.data || [], 500, mapSimulatedOrderRow);
 
             const result = {
                 clients,
@@ -821,6 +870,15 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             const { data, error } = await supabase.from('clients').select('profile_pic, house_pic, business_pic, document_pic').eq('id', clientId).single();
             if (error) throw error;
             return { profilePic: data.profile_pic, housePic: data.house_pic, businessPic: data.business_pic, documentPic: data.document_pic };
+        } catch (err) { return null; }
+    }, []);
+
+    // Fase B2: Descarga bajo demanda de installments para préstamos históricos Pagados
+    const fetchLoanInstallments = useCallback(async (loanId: string): Promise<any[] | null> => {
+        try {
+            const { data, error } = await supabase.from('loans').select('installments').eq('id', loanId).single();
+            if (error) throw error;
+            return Array.isArray(data?.installments) ? data.installments : [];
         } catch (err) { return null; }
     }, []);
 
@@ -1294,7 +1352,7 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
         isSyncing, isFullSyncing, syncError, showSuccess, successMessage, setSuccessMessage, isOnline,
         processQueue, forceSync, forceFullSync, pullData, pushClient, pushLoan, pushPayment, pushLog,
         pushUser, pushSettings, pushBulk, pushRenewal, clearQueue, deleteRemoteLoan, deleteRemoteLog, deleteRemotePayment,
-        deleteRemoteClient, fetchClientPhotos, supabase, queueLength, addToQueue, addToQueueBulk, lastErrors, setLastErrors
+        deleteRemoteClient, fetchClientPhotos, fetchLoanInstallments, supabase, queueLength, addToQueue, addToQueueBulk, lastErrors, setLastErrors
     };
 };
 
