@@ -53,7 +53,7 @@ export default defineConfig(({ mode }) => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MiB
           globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
-          globIgnores: ['**/*-legacy-*.js', '**/polyfills-legacy-*.js'],
+          globIgnores: ['**/*-legacy-*.js', '**/polyfills-legacy-*.js', '**/feature_graphic.png', '**/app_icon.png'],
           // index.html NO está en precaché → desactivar el fallback para evitar
           // el error "non-precached-url: index.html" de Workbox.
           // Las navegaciones las maneja NetworkFirst en runtimeCaching.
@@ -74,6 +74,21 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'html-cache',
                 networkTimeoutSeconds: 3,
+              },
+            },
+            {
+              // Fase A3: Cachear Font Awesome CSS + fuentes woff2 para que los iconos funcionen 100% offline
+              urlPattern: /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'font-awesome-cache',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
               },
             },
           ]

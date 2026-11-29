@@ -61,29 +61,42 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
   const [isWaitingForQrPayment, setIsWaitingForQrPayment] = useState(false);
   const [hasQrConfig, setHasQrConfig] = useState(false);
 
+  // Fase A2: Cache en memoria por gerenteId para evitar consultar credenciales_bancard en cada clic de cliente
   useEffect(() => {
     const checkQrConfig = async () => {
-      if (!selectedClient || !state.currentUser) return;
-      const managerId = state.currentUser.role === Role.COLLECTOR 
-        ? state.currentUser.managedBy 
+      if (!state.currentUser) return;
+      const managerId = state.currentUser.role === Role.COLLECTOR
+        ? state.currentUser.managedBy
         : state.currentUser.id;
       if (!managerId) {
         setHasQrConfig(false);
         return;
       }
+      const cache = (window as any).__bancardQrConfigCache as Map<string, boolean> | undefined
+        || ((window as any).__bancardQrConfigCache = new Map<string, boolean>());
+      if (cache.has(managerId)) {
+        setHasQrConfig(cache.get(managerId)!);
+        return;
+      }
       try {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from('credenciales_bancard')
           .select('id')
           .eq('gerente_id', managerId)
           .maybeSingle();
-        setHasQrConfig(!!data);
+        if (!error) {
+          const configured = !!data;
+          cache.set(managerId, configured);
+          setHasQrConfig(configured);
+        } else {
+          setHasQrConfig(false);
+        }
       } catch (err) {
         setHasQrConfig(false);
       }
     };
     checkQrConfig();
-  }, [selectedClient, state.currentUser?.id]);
+  }, [state.currentUser?.id, state.currentUser?.managedBy, state.currentUser?.role]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -156,7 +169,7 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
   };
 
   const handleDeleteClient = (client: Client) => {
-    if (deleteClient && confirm(`¿ESTÁ SEGURO DE ELIMINAR A ${client.name.toUpperCase()}?state.currentUser?.role === Role.ADMIN || state.currentUser?.role === Role.MANAGER || u.id.toLowerCase() === currentUserId?.toLowerCase()n\nESTA ACCIÓN BORRARÁ TODO SU HISTORIAL DE CRÉDITOS Y PAGOS.\nNO SE PUEDE DESHACER.`)) {
+    if (deleteClient && confirm(`¿ESTÁ SEGURO DE ELIMINAR A ${client.name.toUpperCase()}?\n\nESTA ACCIÓN BORRARÁ TODO SU HISTORIAL DE CRÉDITOS Y PAGOS.\nNO SE PUEDE DESHACER.`)) {
       deleteClient(client.id);
     }
   };
@@ -184,18 +197,23 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
     if (onForceSync) onForceSync(true, 'Penalización aplicada ✓', false, true);
   };
 
-  // OPTIMIZATION: Index logs by loanId once to avoid O(n^2) behavior
-  const logsByLoan = useMemo(() => {
-    const map: Record<string, CollectionLog[]> = {};
+  // OPTIMIZATION: Index payment logs & no-pay logs by loanId in a single O(N) pass (Fase A1)
+  const { logsByLoan, noPayLogsByLoan } = useMemo(() => {
+    const paymentMap: Record<string, CollectionLog[]> = {};
+    const noPayMap: Record<string, CollectionLog[]> = {};
     (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).forEach(log => {
       if (!log || log.deletedAt || (log as any).deleted_at) return;
-      const logType = String(log.type || '').toUpperCase();
-      if (logType !== 'PAGO' && logType !== CollectionLogType.PAYMENT) return;
       if (log.isOpening || (log as any).is_opening) return;
-      if (!map[log.loanId]) map[log.loanId] = [];
-      map[log.loanId].push(log);
+      const logType = String(log.type || '').toUpperCase();
+      if (logType === 'PAGO' || logType === CollectionLogType.PAYMENT) {
+        if (!paymentMap[log.loanId]) paymentMap[log.loanId] = [];
+        paymentMap[log.loanId].push(log);
+      } else if (logType === 'NO_PAGO' || log.type === CollectionLogType.NO_PAGO) {
+        if (!noPayMap[log.loanId]) noPayMap[log.loanId] = [];
+        noPayMap[log.loanId].push(log);
+      }
     });
-    return map;
+    return { logsByLoan: paymentMap, noPayLogsByLoan: noPayMap };
   }, [state.collectionLogs]);
 
   const enrichedRoute = useMemo(() => {
@@ -236,7 +254,11 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
         .filter(log => log.type === CollectionLogType.PAYMENT)
         .reduce((acc, curr) => acc + (curr.amount || 0), 0);
 
-      const hasNoPayReport = (Array.isArray(rangeLogs) ? rangeLogs : []).some(log => log.type === CollectionLogType.NO_PAGO);
+      const noPayLogs = noPayLogsByLoan[loan.id] || [];
+      const hasNoPayReport = noPayLogs.some(log => {
+        const logDate = new Date(log.date);
+        return logDate >= startLimit && logDate <= endLimit;
+      });
       
       const collectorIdLower = (loan.collectorId || (loan as any).collector_id || '').toLowerCase();
       const collector = usersMap[collectorIdLower];
@@ -280,7 +302,7 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
       }
       return 0; // Mantener orden original en ruta activa
     });
-  }, [routeLoans, logsByLoan, state.clients, startDate, endDate, isViewingToday, state.users, viewMode]);
+  }, [routeLoans, logsByLoan, noPayLogsByLoan, state.clients, startDate, endDate, isViewingToday, state.users, viewMode]);
 
   const filteredRoute = useMemo(() => {
     const validEnriched = Array.isArray(enrichedRoute) ? enrichedRoute : [];
