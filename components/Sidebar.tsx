@@ -48,6 +48,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
   const isAdmin = user.role === Role.ADMIN;
   const isManager = user.role === Role.MANAGER;
   const isPowerUser = isAdmin || isManager;
+  const isReportsHidden = isManager && !!(user.hideReports ?? user.payConfig?.hideReports);
 
   const t = getTranslation(state.settings.language).menu;
 
@@ -80,6 +81,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
   ];
 
   const filteredItems = menuItems.filter(item => {
+    if (item.id === 'reports' && isReportsHidden) return false;
     if (item.adminOnly) return isAdmin;
     if (item.powerOnly) return isPowerUser;
     return true;

@@ -24,7 +24,8 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
     password: '',
     role: Role.MANAGER,
     blocked: false,
-    expiryDate: ''
+    expiryDate: '',
+    hideReports: false
   });
 
   // Estados para Cobradores del Gerente
@@ -61,7 +62,12 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
       return;
     }
 
+    const existingUser = editingUserId
+      ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === editingUserId)
+      : undefined;
+
     const userData: User = {
+      ...(existingUser || {}),
       id: editingUserId || generateUUID(),
       name: formData.name,
       username: formData.username,
@@ -69,7 +75,12 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
       role: Role.MANAGER,
       blocked: formData.blocked,
       expiryDate: formData.expiryDate,
-      managedBy: state.currentUser?.id
+      managedBy: state.currentUser?.id,
+      hideReports: formData.hideReports,
+      payConfig: {
+        ...(existingUser?.payConfig || {}),
+        hideReports: formData.hideReports
+      }
     };
     if (editingUserId) onUpdateUser(userData);
     else onAddUser(userData);
@@ -79,7 +90,7 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
   const closeModal = () => {
     setShowModal(false);
     setEditingUserId(null);
-    setFormData({ name: '', username: '', password: '', role: Role.MANAGER, blocked: false, expiryDate: '' });
+    setFormData({ name: '', username: '', password: '', role: Role.MANAGER, blocked: false, expiryDate: '', hideReports: false });
   };
 
   const handleEdit = (user: User) => {
@@ -90,7 +101,8 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
       password: user.password || '',
       role: user.role,
       blocked: !!user.blocked,
-      expiryDate: user.expiryDate || ''
+      expiryDate: user.expiryDate || '',
+      hideReports: !!(user.hideReports ?? user.payConfig?.hideReports)
     });
     setShowModal(true);
   };
@@ -625,6 +637,22 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
                       onChange={(e) => setFormData({ ...formData, blocked: e.target.checked })}
                     />
                     <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></div>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between p-4 bg-amber-50/70 border border-amber-300 rounded-2xl">
+                  <div>
+                    <p className="text-[9px] font-black text-slate-950 uppercase">Ocultar Reportes</p>
+                    <p className="text-[7px] font-bold text-slate-700 opacity-80 uppercase">Ocultar pestaña de Reportes solo para este gerente</p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="sr-only peer"
+                      checked={formData.hideReports}
+                      onChange={(e) => setFormData({ ...formData, hideReports: e.target.checked })}
+                    />
+                    <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
                   </label>
                 </div>
               </div>

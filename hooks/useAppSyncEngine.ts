@@ -195,6 +195,8 @@ export const useAppSyncEngine = (
               ...prev.currentUser,
               ...refreshedCurrentUser,
               requiresLocation: refreshedCurrentUser.requiresLocation ?? (refreshedCurrentUser as any).requires_location ?? prev.currentUser.requiresLocation,
+              payConfig: refreshedCurrentUser.payConfig ?? (refreshedCurrentUser as any).pay_config ?? prev.currentUser.payConfig,
+              hideReports: !!(refreshedCurrentUser.hideReports ?? refreshedCurrentUser.payConfig?.hideReports ?? (refreshedCurrentUser as any).pay_config?.hideReports),
               blocked: refreshedCurrentUser.blocked ?? prev.currentUser.blocked,
               expiryDate: refreshedCurrentUser.expiryDate ?? (refreshedCurrentUser as any).expiry_date ?? prev.currentUser.expiryDate,
               name: refreshedCurrentUser.name ?? prev.currentUser.name,

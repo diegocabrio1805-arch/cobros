@@ -330,6 +330,8 @@ const App: React.FC = () => {
                 { id: 'settings', icon: 'fa-gear', label: t.settings, powerOnly: false },
                 { id: 'managers', icon: 'fa-user-tie', label: t.managers, adminOnly: true },
               ].filter(item => {
+                const isReportsHidden = state.currentUser?.role === Role.MANAGER && !!(state.currentUser?.hideReports ?? state.currentUser?.payConfig?.hideReports);
+                if (item.id === 'reports' && isReportsHidden) return false;
                 if (item.adminOnly) return isAdmin;
                 if (item.powerOnly) return isPowerUser;
                 return true;
@@ -509,7 +511,7 @@ const App: React.FC = () => {
             )}
             {activeTab === 'performance' && isPowerUser && <CollectorPerformance state={filteredState} />}
             {activeTab === 'simulator' && <Simulator settings={resolvedSettings} state={filteredState} />}
-            {activeTab === 'reports' && isPowerUser && <Reports state={filteredState} settings={resolvedSettings} updateClient={updateClient} />}
+            {activeTab === 'reports' && isPowerUser && !(state.currentUser?.role === Role.MANAGER && !!(state.currentUser?.hideReports ?? state.currentUser?.payConfig?.hideReports)) && <Reports state={filteredState} settings={resolvedSettings} updateClient={updateClient} />}
             {activeTab === 'settings' && (
               <Settings 
                 state={filteredState} 

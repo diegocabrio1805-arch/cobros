@@ -811,7 +811,7 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             const expenses = await asyncMapInChunks(expensesResult.data || [], 500, mapExpenseRow);
             const isolatedExpenses = await asyncMapInChunks(isolatedExpensesResult.data || [], 500, mapIsolatedExpenseRow);
               console.log('[DEBUG] Profiles raw from Supabase:', profilesResult.data?.map(p => ({id: p.id, watch: p.watch_expires_at})));
-            const users = await asyncMapInChunks(profilesResult.data || [], 50, (u: any) => ({ ...u, expiryDate: u.expiry_date, managedBy: u.managed_by, requiresLocation: u.requires_location, payConfig: u.pay_config, watchExpiresAt: u.watch_expires_at })) as unknown as User[];
+            const users = await asyncMapInChunks(profilesResult.data || [], 50, (u: any) => ({ ...u, expiryDate: u.expiry_date, managedBy: u.managed_by, requiresLocation: u.requires_location, payConfig: u.pay_config, hideReports: !!(u.pay_config?.hideReports ?? u.hide_reports), watchExpiresAt: u.watch_expires_at })) as unknown as User[];
             
             const branchSettings = (settingsResult.data || []).reduce((acc: any, s: any) => {
                 acc[s.id] = s.settings;

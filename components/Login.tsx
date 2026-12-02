@@ -181,6 +181,8 @@ const Login: React.FC<LoginProps> = ({ onLogin, users, onGenerateManager, onSync
             homePic: profileData.home_pic,
             homeLocation: profileData.home_location,
             requiresLocation: profileData.requires_location,
+            payConfig: profileData.pay_config || undefined,
+            hideReports: !!(profileData.pay_config?.hideReports ?? profileData.hide_reports),
             deletedAt: profileData.deleted_at,
           };
           if (onSyncUser) onSyncUser(mappedProfile);

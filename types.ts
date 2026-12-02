@@ -107,11 +107,12 @@ export interface IsolatedExpense {
 }
 
 export interface PayConfig {
-  scheme: 'percent' | 'fixed' | 'monthly' | 'weekly';
+  scheme?: 'percent' | 'fixed' | 'monthly' | 'weekly';
   pct?: number;
   fixed?: number;
   monthly?: number;
   weekly?: number;
+  hideReports?: boolean;
 }
 
 export interface User {
@@ -127,6 +128,7 @@ export interface User {
   homePic?: string;    // Foto de la casa del cobrador
   homeLocation?: { lat: number; lng: number }; // Ubicación GPS de la casa
   requiresLocation?: boolean; // Si está activado, obliga a tener GPS encendido
+  hideReports?: boolean; // Si está activado en un Gerente, oculta la pestaña Reportes solo para ese gerente
   deletedAt?: string; // Soft delete timestamp para ocular gerentes eliminados
     watchExpiresAt?: string; // Fecha y hora (ISO) hasta donde est vigilado este usuario
   payConfig?: PayConfig; // Configuración de sueldo o comisión
