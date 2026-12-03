@@ -300,7 +300,7 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
       return logDate.getTime() >= periodStartDate.getTime() && logDate.getTime() <= nowLocal.getTime();
     });
 
-    return visibleCollectors.map(user => {
+    const collectorRows = visibleCollectors.map(user => {
       const uidLower = user.id.toLowerCase();
       // Use recordedBy + same date comparison method as Auditoría Histórica
       const logsToday = logsTodayBase.filter(log => {
@@ -412,10 +412,69 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
         isCompleted: isRouteCompleted,
         overdueCount: overdueLoansCount,
         abandonedClientsCount: abandonedClientsCount,
-        sanosClientsCount: sanosClientsCount
+        sanosClientsCount: sanosClientsCount,
+        isAdminProfile: false
       };
     });
-  }, [visibleCollectors, state.collectionLogs, state.loans, state.clients, isAdmin, countryTodayStr, loansOverdueMap, lastVisitMap, visitPeriod]);
+
+    if (state.currentUser?.id) {
+      const adminIdLower = state.currentUser.id.toLowerCase();
+      const adminLogsToday = logsTodayBase.filter(log => {
+        if (log.deletedAt || (log as any).deleted_at) return false;
+        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
+        return logRecordedBy === adminIdLower;
+      });
+
+      const adminRecaudoHoy = adminLogsToday
+        .filter(l => l.type === CollectionLogType.PAYMENT)
+        .reduce((acc, curr) => acc + (curr.amount || 0), 0);
+
+      const adminLogsPeriod = logsPeriodBase.filter(log => {
+        if (log.deletedAt || (log as any).deleted_at) return false;
+        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
+        return logRecordedBy === adminIdLower;
+      });
+
+      const adminVisitedToday = new Set(
+        adminLogsToday
+          .filter(l => l.type === CollectionLogType.PAYMENT)
+          .map(l => l.clientId || (l as any).client_id)
+          .filter(Boolean)
+      ).size;
+
+      const adminVisitedPeriod = new Set(
+        adminLogsPeriod
+          .filter(l => l.type === CollectionLogType.PAYMENT)
+          .map(l => l.clientId || (l as any).client_id)
+          .filter(Boolean)
+      ).size;
+
+      const adminRow = {
+        id: `admin-profile-${state.currentUser.id}`,
+        name: state.currentUser.name || 'ADMINISTRADOR',
+        recaudo: adminRecaudoHoy,
+        monthlyGoal: 0,
+        remainingGoal: 0,
+        financialMora: 0,
+        routeCompletion: 0,
+        clientes: 0,
+        activeClients: 0,
+        mora35Clients: 0,
+        cancelledClients: 0,
+        visitados: adminVisitedToday,
+        visitadosPeriodo: adminVisitedPeriod,
+        isCompleted: false,
+        overdueCount: 0,
+        abandonedClientsCount: 0,
+        sanosClientsCount: 0,
+        isAdminProfile: true
+      };
+
+      return [adminRow, ...collectorRows];
+    }
+
+    return collectorRows;
+  }, [visibleCollectors, state.collectionLogs, state.loans, state.clients, state.currentUser?.id, state.currentUser?.name, isAdmin, countryTodayStr, loansOverdueMap, lastVisitMap, visitPeriod]);
 
 
   // Pre-calcular set de clientes válidos para no sumar data de clientes eliminados u ocultos
@@ -1301,37 +1360,91 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100/60">
-                  {paginatedCollectors.map((stat) => (
-                    <tr key={stat.id} className="bg-white hover:bg-slate-700 hover:shadow-[0_8px_30px_rgb(0,0,0,0.15)] hover:-translate-y-0.5 transition-all duration-300 group text-sm relative z-10 hover:z-20 border-b border-slate-50">
-                      <td className="px-6 py-4 border-r border-slate-50 group-hover:border-transparent transition-colors">
+                  {paginatedCollectors.map((stat) => {
+                    const isAdminRow = !!stat.isAdminProfile;
+                    return (
+                    <tr
+                      key={stat.id}
+                      className={
+                        isAdminRow
+                          ? "bg-sky-50/90 hover:bg-blue-900 hover:shadow-[0_8px_30px_rgba(37,99,235,0.22)] hover:-translate-y-0.5 transition-all duration-300 group text-sm relative z-10 hover:z-20 border-b border-blue-200/80 border-l-4 border-l-blue-600"
+                          : "bg-white hover:bg-slate-700 hover:shadow-[0_8px_30px_rgb(0,0,0,0.15)] hover:-translate-y-0.5 transition-all duration-300 group text-sm relative z-10 hover:z-20 border-b border-slate-50"
+                      }
+                    >
+                      <td className={`px-6 py-4 border-r ${isAdminRow ? 'border-blue-100' : 'border-slate-50'} group-hover:border-transparent transition-colors`}>
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-md bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center text-slate-700 font-black group-hover:from-indigo-500 group-hover:to-purple-500 group-hover:text-white transition-all duration-500 shadow-sm text-sm border border-white group-hover:border-transparent">
-                            {stat.name.charAt(0)}
+                          <div className={
+                            isAdminRow
+                              ? "w-10 h-10 rounded-md bg-gradient-to-br from-blue-600 to-sky-500 flex items-center justify-center text-white font-black group-hover:from-sky-400 group-hover:to-blue-500 group-hover:text-white transition-all duration-500 shadow-md shadow-blue-500/25 text-sm border border-blue-400/30 group-hover:border-transparent"
+                              : "w-10 h-10 rounded-md bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center text-slate-700 font-black group-hover:from-indigo-500 group-hover:to-purple-500 group-hover:text-white transition-all duration-500 shadow-sm text-sm border border-white group-hover:border-transparent"
+                          }>
+                            {isAdminRow ? <i className="fa-solid fa-user-shield"></i> : stat.name.charAt(0)}
                           </div>
                           <div>
-                            <p className="text-slate-800 group-hover:text-white font-black uppercase truncate tracking-tight transition-colors">{stat.name}</p>
-                            <p className="text-[10px] text-indigo-600 group-hover:text-indigo-300 font-bold uppercase mt-0.5 opacity-80 flex items-center gap-1.5 transition-colors">
-                              <i className="fa-solid fa-users"></i> {stat.activeClients + stat.cancelledClients} Clientes
+                            <p className={`${isAdminRow ? 'text-blue-950' : 'text-slate-800'} group-hover:text-white font-black uppercase truncate tracking-tight transition-colors`}>
+                              {isAdminRow ? 'ADMINISTRADOR' : stat.name}
+                            </p>
+                            <p className={`text-[10px] ${isAdminRow ? 'text-blue-700 group-hover:text-sky-200' : 'text-indigo-600 group-hover:text-indigo-300'} font-bold uppercase mt-0.5 opacity-90 flex items-center gap-1.5 transition-colors`}>
+                              {isAdminRow ? (
+                                <><i className="fa-solid fa-bolt"></i> Cobros desde perfil Admin</>
+                              ) : (
+                                <><i className="fa-solid fa-users"></i> {stat.activeClients + stat.cancelledClients} Clientes</>
+                              )}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 border-r border-slate-50 group-hover:border-transparent text-center font-mono font-bold text-emerald-600 group-hover:text-emerald-400 transition-colors">
+                      <td className={`px-4 py-3 border-r ${isAdminRow ? 'border-blue-100 text-blue-700 group-hover:text-emerald-300 font-black' : 'border-slate-50 text-emerald-600 group-hover:text-emerald-400 font-bold'} group-hover:border-transparent text-center font-mono transition-colors`}>
                         {formatCurrency(stat.recaudo, state.settings)}
                       </td>
-                      <td className="px-4 py-3 border-r border-slate-50 group-hover:border-transparent text-center font-mono font-bold text-blue-600 group-hover:text-blue-400 transition-colors">
-                        {formatCurrency(stat.monthlyGoal, state.settings)}
+                      <td className={`px-4 py-3 border-r ${isAdminRow ? 'border-blue-100' : 'border-slate-50'} group-hover:border-transparent text-center font-mono font-bold text-blue-600 group-hover:text-blue-400 transition-colors`}>
+                        {isAdminRow ? (
+                          <span className="text-blue-400 group-hover:text-sky-300/70 text-xs font-semibold">—</span>
+                        ) : (
+                          formatCurrency(stat.monthlyGoal, state.settings)
+                        )}
                       </td>
-                      <td className="px-4 py-3 border-r border-slate-50 group-hover:border-transparent text-center transition-colors">
-                        <div className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[11px] font-bold font-mono border ${
-                          stat.financialMora > 30 ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                          stat.financialMora > 10 ? 'bg-amber-50 text-amber-600 border-amber-100' : 
-                          'bg-emerald-50 text-emerald-600 border-emerald-100'
-                        }`}>
-                          {Math.round(stat.financialMora)}%
-                        </div>
+                      <td className={`px-4 py-3 border-r ${isAdminRow ? 'border-blue-100' : 'border-slate-50'} group-hover:border-transparent text-center transition-colors`}>
+                        {isAdminRow ? (
+                          <div className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider border bg-blue-100 text-blue-700 border-blue-200 group-hover:bg-blue-800 group-hover:text-sky-100 group-hover:border-blue-600 transition-colors">
+                            OFICINA
+                          </div>
+                        ) : (
+                          <div className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[11px] font-bold font-mono border ${
+                            stat.financialMora > 30 ? 'bg-rose-50 text-rose-600 border-rose-100' :
+                            stat.financialMora > 10 ? 'bg-amber-50 text-amber-600 border-amber-100' : 
+                            'bg-emerald-50 text-emerald-600 border-emerald-100'
+                          }`}>
+                            {Math.round(stat.financialMora)}%
+                          </div>
+                        )}
                       </td>
-                      <td className="px-6 py-3 border-r border-slate-50 group-hover:border-transparent transition-colors">
+                      <td className={`px-6 py-3 border-r ${isAdminRow ? 'border-blue-100' : 'border-slate-50'} group-hover:border-transparent transition-colors`}>
+                        {isAdminRow ? (
+                          <div className="space-y-2 w-full">
+                            <div className="flex justify-between items-center text-[9px] font-bold uppercase tracking-wider text-blue-700 group-hover:text-sky-200 transition-colors">
+                              <div className="flex items-center gap-2">
+                                <span className="flex items-center gap-1" title="Clientes cobrados hoy por el Administrador">
+                                  <div className="w-1.5 h-1.5 rounded-full bg-blue-600 group-hover:bg-sky-300"></div>
+                                  Hoy <span className="text-blue-950 group-hover:text-white font-black">{stat.visitados}</span>
+                                </span>
+                                <span className="flex items-center gap-1" title="Clientes cobrados en el periodo por el Administrador">
+                                  <div className="w-1.5 h-1.5 rounded-full bg-sky-500"></div>
+                                  {visitPeriod === 'semanal' ? 'Seman.' : visitPeriod === 'mensual' ? 'Mens.' : 'Quinc.'} <span className="text-blue-950 group-hover:text-white font-black">{stat.visitadosPeriodo}</span>
+                                </span>
+                              </div>
+                              <span className="text-blue-500 group-hover:text-sky-300 font-black">Multiruta</span>
+                            </div>
+                            <div className="flex h-2.5 w-full bg-blue-100 group-hover:bg-blue-950/60 rounded-full overflow-hidden shadow-inner transition-colors border border-blue-200/70 group-hover:border-blue-700">
+                              {stat.visitadosPeriodo > 0 && (
+                                <div
+                                  className="bg-gradient-to-r from-blue-600 to-sky-500 transition-all duration-1000 shadow-sm w-full"
+                                  title={`${stat.visitadosPeriodo} clientes cobrados en el periodo`}
+                                ></div>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
                         <div className="space-y-2 w-full">
                           <div className="flex justify-between items-center text-[9px] font-bold uppercase tracking-wider text-slate-500 group-hover:text-slate-300 transition-colors">
                             <div className="flex items-center gap-2">
@@ -1365,8 +1478,14 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
                             )}
                           </div>
                         </div>
+                        )}
                       </td>
                       <td className="px-6 py-3 text-center">
+                        {isAdminRow ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-100/90 text-blue-800 border border-blue-200/80 group-hover:bg-blue-800 group-hover:text-sky-100 group-hover:border-blue-600 text-[10px] font-black uppercase tracking-wide transition-colors">
+                            <i className="fa-solid fa-shield-halved"></i> Cobros Directos (Todas las Rutas)
+                          </span>
+                        ) : (
                         <div className="w-full flex flex-col items-center">
                           <div className="text-[10px] font-bold text-slate-500 group-hover:text-white transition-colors mb-1">TOTAL: {stat.activeClients + stat.cancelledClients} CLIENTES ASIGNADOS</div>
                           <div className="w-full h-4 rounded-full overflow-hidden flex bg-slate-100 shadow-inner">
@@ -1391,9 +1510,11 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
                             {stat.cancelledClients > 0 ? <span className="text-slate-600 group-hover:text-white transition-colors">{stat.cancelledClients} Canc.</span> : <span className="text-transparent">0</span>}
                           </div>
                         </div>
+                        )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

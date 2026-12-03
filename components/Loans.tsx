@@ -3,7 +3,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import FastInput from './FastInput';
 import { createPortal } from 'react-dom';
 import { AppState, Loan, LoanStatus, Role, PaymentStatus, CollectionLog, CollectionLogType, Client, Frequency, Penalty } from '../types';
-import { formatCurrency, generateReceiptText, getAssignedCollectorName, getDaysOverdue, formatDate, generateUUID, ReceiptData, calculateTotalPaidFromLogs, convertReceiptForWhatsApp, normalizePhone } from '../utils/helpers';
+import { formatCurrency, generateReceiptText, getReceiptCollectorName, getDaysOverdue, formatDate, generateUUID, ReceiptData, calculateTotalPaidFromLogs, convertReceiptForWhatsApp, normalizePhone } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
 import { generateAIStatement, generateNoPaymentAIReminder } from '../services/geminiService';
 import { ColoredReceipt } from './ColoredReceipt';
@@ -663,7 +663,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
 
         const receiptData: ReceiptData = {
           clientName: client.name,
-          collectorName: getAssignedCollectorName(loan, client, state.users, state.currentUser, state.loans),
+          collectorName: getReceiptCollectorName(loan, client, state.users, state.currentUser, state.loans),
           amountPaid: amountToPay,
           previousBalance: Math.max(0, loan.totalAmount - (totalPaidHistory - amountToPay)),
           loanId: loan.id,
@@ -786,7 +786,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
 
     const receiptData: ReceiptData = {
       clientName: client.name,
-      collectorName: getAssignedCollectorName(loan, client, state.users, state.currentUser, state.loans),
+      collectorName: getReceiptCollectorName(loan, client, state.users, state.currentUser, state.loans, lastPaymentLog.recordedBy || (lastPaymentLog as any).recorded_by),
       amountPaid: amountPaidInLastLog,
       previousBalance: Math.max(0, loan.totalAmount - (totalPaidAtThatMoment - amountPaidInLastLog)),
       loanId: loan.id,
@@ -872,7 +872,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
 
     const receiptData: ReceiptData = {
       clientName: client.name,
-      collectorName: getAssignedCollectorName(loan, client, state.users, state.currentUser, state.loans),
+      collectorName: getReceiptCollectorName(loan, client, state.users, state.currentUser, state.loans, lastPaymentLog.recordedBy || (lastPaymentLog as any).recorded_by),
       amountPaid: amountPaidInLastLog,
       previousBalance: Math.max(0, loan.totalAmount - (totalPaidAtThatMoment - amountPaidInLastLog)),
       loanId: loan.id,

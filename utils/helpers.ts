@@ -1394,6 +1394,40 @@ export const getAssignedCollectorName = (
   return '';
 };
 
+export const getReceiptCollectorName = (
+  loan?: { collectorId?: string; [key: string]: any } | null,
+  client?: any,
+  users?: any[],
+  currentUser?: any,
+  allLoans?: any[],
+  recordedById?: string
+): string => {
+  const isAdminRole = (role?: string) => {
+    const r = (role || '').toLowerCase();
+    return r === 'administrador' || r === 'admin' || r === 'gerente' || r === 'manager';
+  };
+
+  if (recordedById) {
+    const recLower = recordedById.toLowerCase();
+    if (currentUser?.id && currentUser.id.toLowerCase() === recLower && isAdminRole(currentUser.role)) {
+      return currentUser.name || currentUser.username || 'ADMINISTRADOR';
+    }
+    if (Array.isArray(users)) {
+      const recorder = users.find(u => u && u.id?.toLowerCase() === recLower);
+      if (recorder && (recorder.name || recorder.username)) {
+        return recorder.name || recorder.username;
+      }
+      if (recorder && isAdminRole(recorder.role)) {
+        return 'ADMINISTRADOR';
+      }
+    }
+  } else if (isAdminRole(currentUser?.role)) {
+    return currentUser?.name || currentUser?.username || 'ADMINISTRADOR';
+  }
+
+  return getAssignedCollectorName(loan, client, users, currentUser, allLoans);
+};
+
 export const convertReceiptForWhatsApp = (receiptText: string): string => {
   return receiptText.replace(/<GS[012]>/g, '').replace(/<B[01]>/g, '');
 };
