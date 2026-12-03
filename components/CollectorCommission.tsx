@@ -426,6 +426,7 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
   const [sharingLog, setSharingLog] = useState<CollectionLog | null>(null);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [isGeneratingExcel, setIsGeneratingExcel] = useState(false);
+  const [isGeneratingAuditPDF, setIsGeneratingAuditPDF] = useState(false);
 
   // LOGICA DE CALCULO DE MULTIPLICADOR POR DESEMPEÑO
   const getPayoutFactor = (moraRate: number) => {
@@ -955,6 +956,258 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
       alert("No se pudo generar el PDF. Intente nuevamente.");
     } finally {
       setIsGeneratingImage(false);
+    }
+  };
+
+  const handleExportAuditPDF = async () => {
+    if (isGeneratingAuditPDF || !auditLogs.length) return;
+    setIsGeneratingAuditPDF(true);
+
+    try {
+      const { jsPDF } = await import('jspdf');
+      const { saveAndOpenPDF } = await import('../utils/pdfHelper');
+
+      const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+      const pageWidth = 210;
+      const margin = 10;
+      const tableWidth = pageWidth - margin * 2; // 190mm
+
+      // Helper seguro para PDF (evita símbolos Unicode como ₲ que Helvetica no soporta)
+      const safeCurrencyPrefix = (() => {
+        const sym = state.settings.currencySymbol || '$';
+        if (/^[A-Za-z0-9$.\s]+$/.test(sym)) return sym;
+        return state.settings.country === 'PY' ? 'Gs. ' : '$';
+      })();
+      const fmtPdfMoney = (val: number) => `${safeCurrencyPrefix}${formatRawNumber(Math.round(val || 0), state.settings)}`;
+
+      const DIAS_ORDEN = ['Domingo', 'Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado'];
+      const MESES_ES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+      const formatDMYES = (isoDate: string) => {
+        const [y, m, d] = isoDate.split('-');
+        return `${parseInt(d)} ${MESES_ES[parseInt(m) - 1]} ${y}`;
+      };
+
+      const periodoStart = new Date(excelStartDate + 'T00:00:00');
+      const periodoEnd = new Date(excelEndDate + 'T23:59:59');
+      const diasEnRango = new Set<number>();
+      const cursor = new Date(periodoStart);
+      while (cursor <= periodoEnd) {
+        diasEnRango.add(cursor.getDay());
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      const diasTexto = [...diasEnRango].sort((a, b) => a - b).map(d => DIAS_ORDEN[d]).join(', ');
+
+      // Definición exacta de columnas estilo planilla Excel (suma = 190mm)
+      const cols = [
+        { key: 'fecha', label: 'FECHA', w: 32, align: 'left' as const },
+        { key: 'cliente', label: 'CLIENTE', w: 66, align: 'left' as const },
+        { key: 'medio', label: 'MEDIO', w: 20, align: 'center' as const },
+        { key: 'monto', label: 'MONTO', w: 28, align: 'right' as const },
+        { key: 'comision', label: 'COMISION BASE', w: 24, align: 'right' as const },
+        { key: 'gestor', label: 'GESTOR', w: 20, align: 'center' as const },
+      ];
+      const colX: number[] = [];
+      let cx = margin;
+      cols.forEach(c => {
+        colX.push(cx);
+        cx += c.w;
+      });
+
+      // Encabezado estilo Planilla Excel
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.35);
+      doc.rect(margin, 10, tableWidth, 21, 'FD');
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text(`AUDITORIA DE ABONOS - ${(state.settings.companyName || 'ANEXO COBRANZA').toUpperCase()}`, pageWidth / 2, 17, { align: 'center' });
+
+      // Sub-barra de periodo (estilo celdas combinadas Excel)
+      doc.setDrawColor(148, 163, 184);
+      doc.line(margin, 21, margin + tableWidth, 21);
+      doc.setFontSize(8.5);
+      doc.setTextColor(29, 78, 216);
+      doc.text(diasTexto.toUpperCase(), margin + 3, 25.5);
+      doc.setTextColor(22, 101, 52);
+      doc.text(`PERIODO: ${formatDMYES(excelStartDate)} AL ${formatDMYES(excelEndDate)}`, pageWidth / 2, 25.5, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`REGISTROS: ${auditLogs.length}`, margin + tableWidth - 3, 25.5, { align: 'right' });
+      doc.text(`GENERADO: ${new Date().toLocaleString()}`, pageWidth / 2, 29.5, { align: 'center' });
+
+      const drawTableHeader = (yPos: number) => {
+        const h = 8;
+        doc.setFillColor(30, 41, 59);
+        doc.setDrawColor(100, 116, 139);
+        doc.setLineWidth(0.3);
+        doc.rect(margin, yPos, tableWidth, h, 'FD');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        cols.forEach((c, i) => {
+          if (i > 0) doc.line(colX[i], yPos, colX[i], yPos + h);
+          const tx = c.align === 'center' ? colX[i] + c.w / 2 : c.align === 'right' ? colX[i] + c.w - 2 : colX[i] + 2;
+          doc.text(c.label, tx, yPos + 5.3, { align: c.align });
+        });
+        return yPos + h;
+      };
+
+      let y = drawTableHeader(34);
+      const rowH = 7;
+
+      auditLogs.forEach((log, idx) => {
+        if (y + rowH > 278) {
+          doc.addPage();
+          y = drawTableHeader(12);
+        }
+
+        const isNoPay = log.type === CollectionLogType.NO_PAGO;
+        const commBase = (log.amount || 0) * (localCommissionPercent / 100);
+        const gestor = (state.users.find(u => u.id === log.recordedBy)?.name || '---').toUpperCase();
+        const medioPago = isNoPay ? 'No Pago' : log.isRenewal ? 'Liquid.' : log.isVirtual ? 'Transf.' : 'Efectivo';
+
+        const logDate = new Date(log.date);
+        const fechaCorta = `${formatLocalDate(logDate, state.settings.country)} ${formatLocalTime(logDate, state.settings.country)}`;
+        const clientLabel = (log._clientName || '---').toUpperCase();
+        const clientShort = clientLabel.length > 35 ? clientLabel.slice(0, 34) + '...' : clientLabel;
+        const gestorShort = gestor.length > 10 ? gestor.slice(0, 9) + '.' : gestor;
+
+        // Fondo zebra suave + bordes completos de celda estilo Excel
+        if (idx % 2 === 1) {
+          doc.setFillColor(248, 250, 252);
+          doc.rect(margin, y, tableWidth, rowH, 'F');
+        }
+        doc.setDrawColor(148, 163, 184);
+        doc.setLineWidth(0.25);
+        doc.rect(margin, y, tableWidth, rowH, 'S');
+        cols.forEach((_, i) => {
+          if (i > 0) doc.line(colX[i], y, colX[i], y + rowH);
+        });
+
+        const ty = y + 4.7;
+        doc.setFontSize(7.5);
+
+        // Fecha
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(51, 65, 85);
+        doc.text(fechaCorta, colX[0] + 2, ty);
+
+        // Cliente
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text(clientShort, colX[1] + 2, ty);
+
+        // Medio (con color)
+        if (medioPago === 'Efectivo') doc.setTextColor(22, 101, 52);
+        else if (medioPago === 'Transf.') doc.setTextColor(29, 78, 216);
+        else if (medioPago === 'No Pago') doc.setTextColor(220, 38, 38);
+        else doc.setTextColor(217, 119, 6);
+        doc.text(medioPago, colX[2] + cols[2].w / 2, ty, { align: 'center' });
+
+        // Monto
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text(isNoPay ? '-' : fmtPdfMoney(log.amount || 0), colX[3] + cols[3].w - 2, ty, { align: 'right' });
+
+        // Comisión Base
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(37, 99, 235);
+        doc.text(isNoPay ? '-' : fmtPdfMoney(commBase), colX[4] + cols[4].w - 2, ty, { align: 'right' });
+
+        // Gestor
+        doc.setTextColor(71, 85, 105);
+        doc.text(gestorShort, colX[5] + cols[5].w / 2, ty, { align: 'center' });
+
+        y += rowH;
+      });
+
+      // Tabla de Resumen estilo Planilla Excel (con celdas y bordes alineados a la columna MONTO)
+      const activeExpenses = expenses.filter(e => e.amount > 0 || e.note);
+      const summaryRowH = 7.5;
+      const totalSummaryRows = 4 + activeExpenses.length + 1; // +1 encabezado "RESUMEN DE CAJA"
+      const summaryTotalH = totalSummaryRows * summaryRowH;
+
+      if (y + summaryTotalH + 8 > 285) {
+        doc.addPage();
+        y = 14;
+      } else {
+        y += 6;
+      }
+
+      const sumLabelX = colX[0];
+      const sumLabelW = cols[0].w + cols[1].w + cols[2].w; // 118mm (Fecha + Cliente + Medio)
+      const sumValX = colX[3];
+      const sumValW = cols[3].w; // 28mm (exactamente debajo de MONTO)
+      const sumBoxW = sumLabelW + sumValW; // 146mm
+
+      // Cabecera del bloque resumen
+      doc.setFillColor(30, 41, 59);
+      doc.setDrawColor(100, 116, 139);
+      doc.setLineWidth(0.3);
+      doc.rect(sumLabelX, y, sumBoxW, summaryRowH, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(255, 255, 255);
+      doc.text('RESUMEN DE LIQUIDACION Y CAJA', sumLabelX + 3, y + 5);
+      doc.text('IMPORTE', sumValX + sumValW - 2, y + 5, { align: 'right' });
+      doc.line(sumValX, y, sumValX, y + summaryRowH);
+      y += summaryRowH;
+
+      const drawExcelSummaryRow = (
+        label: string,
+        value: string,
+        textColor: [number, number, number] = [15, 23, 42],
+        fillColor: [number, number, number] | null = null,
+        bold: boolean = true
+      ) => {
+        if (fillColor) {
+          doc.setFillColor(fillColor[0], fillColor[1], fillColor[2]);
+          doc.rect(sumLabelX, y, sumBoxW, summaryRowH, 'F');
+        }
+        doc.setDrawColor(148, 163, 184);
+        doc.setLineWidth(0.25);
+        doc.rect(sumLabelX, y, sumBoxW, summaryRowH, 'S');
+        doc.line(sumValX, y, sumValX, y + summaryRowH);
+
+        doc.setFont('helvetica', bold ? 'bold' : 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(textColor[0], textColor[1], textColor[2]);
+        doc.text(label, sumLabelX + 3, y + 5);
+        doc.text(value, sumValX + sumValW - 2, y + 5, { align: 'right' });
+        y += summaryRowH;
+      };
+
+      drawExcelSummaryRow('Recaudo Bruto', fmtPdfMoney(totalCollectedInRange), [15, 23, 42], [255, 255, 255], true);
+      drawExcelSummaryRow('Base / Sencillo', fmtPdfMoney(sencilloAmount), [51, 65, 85], [248, 250, 252], false);
+      activeExpenses.forEach((gasto, gi) => {
+        const gastoLabel = gasto.note ? gasto.note : `Gasto ${gi + 1}`;
+        drawExcelSummaryRow(gastoLabel, `- ${fmtPdfMoney(gasto.amount || 0)}`, [220, 38, 38], [254, 242, 242], true);
+      });
+      drawExcelSummaryRow(
+        'Total a Rendir',
+        fmtPdfMoney(totalCollectedInRange + sencilloAmount - totalExpenseAmount),
+        [22, 101, 52],
+        [220, 252, 231],
+        true
+      );
+      drawExcelSummaryRow(
+        'Total Liquidacion',
+        fmtPdfMoney(finalCommissionValue),
+        [29, 78, 216],
+        [219, 234, 254],
+        true
+      );
+
+      const fileName = `Auditoria_Abonos_${excelStartDate}_al_${excelEndDate}.pdf`;
+      await saveAndOpenPDF(doc, fileName);
+    } catch (error) {
+      console.error('Error generando PDF de auditoría:', error);
+      alert('No se pudo generar el PDF de auditoría.');
+    } finally {
+      setIsGeneratingAuditPDF(false);
     }
   };
 
@@ -1862,11 +2115,17 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
                 <div><p className="text-[8px] font-black text-slate-500 uppercase">{(t as any).commissionBook?.auditModal?.metrics?.totalToRenew || 'Total a Renovar'}</p><p className="text-2xl font-black text-blue-400 font-mono">{formatCurrency(finalCommissionValue, state.settings)}</p></div>
               </div>
               <div className="flex gap-2 w-full md:w-auto">
-                {/* Print button removed per feature request */}
+                <button
+                  onClick={handleExportAuditPDF}
+                  disabled={isGeneratingAuditPDF || !auditLogs.length}
+                  className={`px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white rounded-md font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2.5 w-full md:w-auto ${(isGeneratingAuditPDF || !auditLogs.length) ? 'opacity-50 cursor-wait' : ''}`}
+                >
+                  {isGeneratingAuditPDF ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-file-pdf text-lg"></i>} EXPORTAR PDF
+                </button>
                 <button
                   onClick={handleExportExcel}
                   disabled={isGeneratingExcel}
-                  className={`px-8 py-3 bg-emerald-600 text-white rounded-md font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 w-full md:w-auto ${isGeneratingExcel ? 'opacity-50 cursor-wait' : ''}`}
+                  className={`hidden md:flex px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all items-center justify-center gap-3 w-full md:w-auto ${isGeneratingExcel ? 'opacity-50 cursor-wait' : ''}`}
                 >
                   {isGeneratingExcel ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-file-excel text-lg"></i>} {(t as any).commissionBook?.auditModal?.exportExcelBtn || 'EXPORTAR EXCEL'}
                 </button>
