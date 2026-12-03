@@ -2213,10 +2213,12 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
   const handleRenewLoan = async () => {
     if (isSubmitting || !clientInLegajo || !addLoan || !updateLoan) return;
 
-    // ✅ TRUCO ANTI-POPUP-BLOCKER: Abrir ventana vacía AHORA (sincrónico, gesto del usuario)
-    // El navegador permite window.open() solo en respuesta directa a un clic.
-    // Luego le asignamos la URL de WhatsApp al finalizar el proceso async.
-    const waWindow = clientInLegajo?.phone ? window.open('', '_blank') : null;
+    const isNativeApp = Capacitor.isNativePlatform();
+    const isMobileBrowser = !isNativeApp && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+
+    // ✅ TRUCO ANTI-POPUP-BLOCKER (solo Web PC): Abrir ventana vacía AHORA (sincrónico, gesto del usuario)
+    // En celular (APK o navegador móvil) NO pre-abrimos pestaña para que abra la app de WhatsApp y no la web.
+    const waWindow = (!isNativeApp && !isMobileBrowser && clientInLegajo?.phone) ? window.open('', '_blank') : null;
 
     setIsSubmitting(true);
     try {
@@ -2314,11 +2316,16 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         }
         const waUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(msgText)}`;
 
-        // Navegar en la ventana pre-abierta (no bloqueada por popup blocker)
-        if (waWindow && !waWindow.closed) {
+        if (isNativeApp) {
+          // En APK Android/iOS: abrir directamente la app nativa de WhatsApp (igual que en Cobros)
+          window.open(waUrl, '_system');
+        } else if (isMobileBrowser) {
+          // En navegador móvil: esquema nativo whatsapp:// para abrir la app instalada y no la página web
+          window.location.href = `whatsapp://send?phone=${targetPhone}&text=${encodeURIComponent(msgText)}`;
+        } else if (waWindow && !waWindow.closed) {
+          // En Web PC: mantener exactamente igual usando la ventana pre-abierta
           waWindow.location.href = waUrl;
         } else {
-          // Fallback: si la ventana fue bloqueada, mostrar toast para que el usuario haga clic
           window.open(waUrl, '_blank');
         }
 
