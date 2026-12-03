@@ -307,6 +307,14 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
   };
 
   const [whatsappSummaryClient, setWhatsappSummaryClient] = useState<Client | null>(null);
+  const [summaryCardModal, setSummaryCardModal] = useState<{
+    clientName: string;
+    base64Image: string;
+    fileName: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [isExportingSummaryCard, setIsExportingSummaryCard] = useState(false);
   const whatsappSummaryRef = useRef<HTMLDivElement>(null);
   const [receipt, setReceipt] = useState<string | null>(null);
   const [displayLimit, setDisplayLimit] = useState(50);
@@ -1475,42 +1483,105 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
          alert("El cliente no tiene un teléfono válido");
       }
 
-      // PASO 2: Luego se genera y comparte la imagen
-      await new Promise(r => setTimeout(r, 800));
-
-      // Explicit download fallback (same as receipt)
-      if (Capacitor.isNativePlatform()) {
-        const result = await Filesystem.writeFile({
-          path: fileName,
-          data: base64Image.split(',')[1],
-          directory: Directory.Cache,
-        });
-
-        await Share.share({
-          title: 'Tarjeta',
-          text: 'Tarjeta de Cuenta',
-          url: result.uri,
-          dialogTitle: 'Compartir Tarjeta',
-        });
-      } else {
-        const link = document.createElement('a');
-        link.download = fileName;
-        link.href = base64Image;
-        link.click();
-      }
-
-      // Copy to clipboard silently
-      canvas.toBlob(blob => {
-        if (blob) {
-          navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
-        }
+      // PASO 2: Mantener abierta la ventana con la Tarjeta generada (Foto o PDF)
+      // Así al volver de WhatsApp en el celular, el usuario puede enviarla como Foto o PDF sin perderla.
+      setSummaryCardModal({
+        clientName: client.name,
+        base64Image,
+        fileName,
+        width: canvas.width,
+        height: canvas.height
       });
+
+      // Copia silenciosa al portapapeles en PC Web (útil para pegar directo con Ctrl+V)
+      if (!Capacitor.isNativePlatform()) {
+        canvas.toBlob(blob => {
+          if (blob && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+            navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
+          }
+        });
+      }
     } catch (error) {
       console.error("Error al generar resumen:", error);
       alert("No se pudo generar el resumen");
     } finally {
       setIsSharing(false);
       setWhatsappSummaryClient(null);
+    }
+  };
+
+  const handleShareSummaryCardPhoto = async () => {
+    if (!summaryCardModal || isExportingSummaryCard) return;
+    setIsExportingSummaryCard(true);
+    try {
+      const { base64Image, fileName } = summaryCardModal;
+      if (Capacitor.isNativePlatform()) {
+        const result = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Image.split(',')[1],
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: 'Tarjeta Digital',
+          text: 'Tarjeta Digital de Control de Pago',
+          url: result.uri,
+          dialogTitle: 'Enviar Foto de Tarjeta',
+        });
+      } else {
+        const isMobileWeb = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        if (isMobileWeb && navigator.share) {
+          try {
+            const res = await fetch(base64Image);
+            const blob = await res.blob();
+            const file = new File([blob], fileName, { type: 'image/jpeg' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({
+                title: 'Tarjeta Digital',
+                text: 'Tarjeta Digital de Control de Pago',
+                files: [file],
+              });
+              return;
+            }
+          } catch (shareErr) {
+            console.warn('Web Share fallback a descarga:', shareErr);
+          }
+        }
+        const link = document.createElement('a');
+        link.download = fileName;
+        link.href = base64Image;
+        link.click();
+      }
+    } catch (error) {
+      console.error("Error compartiendo foto de tarjeta:", error);
+      alert("No se pudo compartir la foto de la tarjeta.");
+    } finally {
+      setIsExportingSummaryCard(false);
+    }
+  };
+
+  const handleShareSummaryCardPDF = async () => {
+    if (!summaryCardModal || isExportingSummaryCard) return;
+    setIsExportingSummaryCard(true);
+    try {
+      const { base64Image, fileName, width, height } = summaryCardModal;
+      const { jsPDF } = await import('jspdf');
+      const pdfWidthMm = 140;
+      const ratio = height > 0 && width > 0 ? height / width : 1.3;
+      const pdfHeightMm = Math.max(80, Math.round(pdfWidthMm * ratio));
+      const orientation = pdfWidthMm > pdfHeightMm ? 'landscape' : 'portrait';
+      const doc = new jsPDF({
+        orientation,
+        unit: 'mm',
+        format: [pdfWidthMm, pdfHeightMm]
+      });
+      doc.addImage(base64Image, 'JPEG', 0, 0, pdfWidthMm, pdfHeightMm);
+      const pdfFileName = fileName.replace(/\.jpg$/i, '.pdf');
+      await saveAndOpenPDF(doc, pdfFileName);
+    } catch (error) {
+      console.error("Error generando PDF de tarjeta:", error);
+      alert("No se pudo generar el PDF de la tarjeta.");
+    } finally {
+      setIsExportingSummaryCard(false);
     }
   };
 
@@ -5686,6 +5757,64 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
           </div>
           );
         })()}
+
+        {/* MODAL DE TARJETA DIGITAL LISTA PARA ENVIAR (FOTO O PDF) */}
+        {summaryCardModal && (
+          <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[130] flex items-center justify-center p-4 animate-fadeIn">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 flex flex-col max-h-[92vh]">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <span className="text-[11px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                  <i className="fa-solid fa-id-card text-emerald-600"></i> TARJETA DIGITAL LISTA
+                </span>
+                <button
+                  onClick={() => setSummaryCardModal(null)}
+                  className="w-8 h-8 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 flex items-center justify-center transition-colors"
+                  title="Cerrar"
+                >
+                  <i className="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto flex-1 bg-slate-100/70 flex flex-col items-center">
+                <p className="text-xs font-black text-slate-700 uppercase text-center mb-3">
+                  {summaryCardModal.clientName}
+                </p>
+                <div className="w-full rounded-lg overflow-hidden shadow-md border border-slate-200 bg-slate-900">
+                  <img
+                    src={summaryCardModal.base64Image}
+                    alt={`Tarjeta de ${summaryCardModal.clientName}`}
+                    className="w-full h-auto block"
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 bg-white border-t border-slate-100 space-y-2.5">
+                <button
+                  onClick={handleShareSummaryCardPhoto}
+                  disabled={isExportingSummaryCard}
+                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-black uppercase text-xs tracking-wider rounded-lg shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                >
+                  {isExportingSummaryCard ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-camera"></i>}
+                  ENVIAR FOTO DE TARJETA
+                </button>
+                <button
+                  onClick={handleShareSummaryCardPDF}
+                  disabled={isExportingSummaryCard}
+                  className="w-full py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-black uppercase text-xs tracking-wider rounded-lg shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                >
+                  {isExportingSummaryCard ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-file-pdf"></i>}
+                  ENVIAR TARJETA EN PDF
+                </button>
+                <button
+                  onClick={() => setSummaryCardModal(null)}
+                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-black uppercase text-[11px] tracking-wider rounded-lg transition-all"
+                >
+                  FINALIZAR Y SALIR
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </>
     );
 };
