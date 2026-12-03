@@ -1459,7 +1459,14 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
          const message = encodeURIComponent(`Tarjeta Digital de Control de Pago\n${companyName}`);
 
          const finalPhone = phone.startsWith('595') ? phone : '595' + phone.replace(/^0/, '');
-         window.open(`https://wa.me/${finalPhone}?text=${message}`, '_blank');
+         const waUrl = `https://wa.me/${finalPhone}?text=${message}`;
+         if (Capacitor.isNativePlatform()) {
+            window.open(waUrl, '_system');
+         } else if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
+            window.location.href = `whatsapp://send?phone=${finalPhone}&text=${message}`;
+         } else {
+            window.open(waUrl, '_blank');
+         }
          
          if (updateClient) {
             updateClient({ ...client, lastWhatsAppMsgDate: new Date().toISOString() });
