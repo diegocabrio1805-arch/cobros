@@ -748,166 +748,234 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
   };
 
   const handleReprintLastReceipt = async (loanId: string) => {
-    const loan = (Array.isArray(state.loans) ? state.loans : []).find(l => l.id === loanId);
-    if (!loan) return;
+    try {
+      const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+      const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
+      const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
 
-    const client = (Array.isArray(state.clients) ? state.clients : []).find(c => c.id === loan.clientId);
-    if (!client) return;
+      let loan = loansSafe.find(l => l.id === loanId);
+      if (!loan) {
+        alert("No se encontró el crédito para reimprimir.");
+        return;
+      }
 
-    // 1. Encontrar el ÚLTIMO pago registrado para este crédito (priorizando pagos reales sobre log de migración)
-    const isMigLog = (l: any) => String(l.id || '').startsWith('LOG-MIG-') || String(l.notes || '').includes('MIGRACIÓN EXCEL') || l.is_migration || l.isMigration;
-    const allPaymentLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : [])
-      .filter(l => l.loanId === loan.id && l.type === CollectionLogType.PAYMENT && !l.isOpening && !l.deletedAt);
+      const client = clientsSafe.find(c => c.id === (loan!.clientId || (loan as any).client_id));
+      if (!client) {
+        alert("No se encontró el cliente asociado a este crédito.");
+        return;
+      }
 
-    const sortedPaymentLogs = [...allPaymentLogs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    const latestMig = sortedPaymentLogs.find(isMigLog);
-    const migTime = latestMig ? new Date(latestMig.date).getTime() : 0;
-    // Si hay un pago real posterior a la migración, usarlo; si no, el último pago disponible
-    const lastPaymentLog = sortedPaymentLogs.find(l => !isMigLog(l) && new Date(l.date).getTime() >= migTime)
-      || sortedPaymentLogs.find(l => !isMigLog(l))
-      || sortedPaymentLogs[0];
+      // 1. Encontrar el ÚLTIMO pago registrado para este crédito (priorizando pagos reales sobre log de migración)
+      const isMigLog = (l: any) => String(l.id || '').startsWith('LOG-MIG-') || String(l.notes || '').includes('MIGRACIÓN EXCEL') || l.is_migration || l.isMigration;
+      let allPaymentLogs = logsSafe.filter(l =>
+        (l.loanId === loan!.id || (l as any).loan_id === loan!.id) &&
+        l.type === CollectionLogType.PAYMENT &&
+        !l.isOpening &&
+        !l.deletedAt &&
+        !(l as any).deleted_at
+      );
 
-    if (!lastPaymentLog) {
-      alert("No hay pagos registrados para este crédito.");
-      return;
+      // Fallback para clientes liquidados/cancelados: buscar el último pago registrado del cliente en cualquiera de sus créditos
+      if (allPaymentLogs.length === 0) {
+        allPaymentLogs = logsSafe.filter(l =>
+          (l.clientId === client.id || (l as any).client_id === client.id) &&
+          l.type === CollectionLogType.PAYMENT &&
+          !l.isOpening &&
+          !l.deletedAt &&
+          !(l as any).deleted_at
+        );
+      }
+
+      const sortedPaymentLogs = [...allPaymentLogs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const latestMig = sortedPaymentLogs.find(isMigLog);
+      const migTime = latestMig ? new Date(latestMig.date).getTime() : 0;
+      const lastPaymentLog = sortedPaymentLogs.find(l => !isMigLog(l) && new Date(l.date).getTime() >= migTime)
+        || sortedPaymentLogs.find(l => !isMigLog(l))
+        || sortedPaymentLogs[0];
+
+      if (!lastPaymentLog) {
+        alert("No hay pagos registrados para este cliente.");
+        return;
+      }
+
+      // Si el último pago pertenece a otro crédito del cliente (ej. cliente ya liquidado), usar ese crédito para cuadrar montos
+      const logLoanId = lastPaymentLog.loanId || (lastPaymentLog as any).loan_id;
+      if (logLoanId && logLoanId !== loan.id) {
+        const matchedLoan = loansSafe.find(l => l.id === logLoanId);
+        if (matchedLoan) loan = matchedLoan;
+      }
+
+      // 2. Usar EXACTAMENTE el mismo cálculo de saldo que muestra la cartera de clientes
+      const totalPaidAtThatMoment = calculateTotalPaidFromLogs(loan, logsSafe);
+      const amountPaidInLastLog = isMigLog(lastPaymentLog) ? (loan.installmentValue || 0) : (lastPaymentLog.amount || 0);
+
+      const installments = Array.isArray(loan.installments) ? loan.installments : [];
+      const lastDueDate = installments.length > 0 ? installments[installments.length - 1].dueDate : (loan.createdAt || new Date().toISOString());
+
+      const progress = totalPaidAtThatMoment / (loan.installmentValue || 1);
+      const paidInstCount = progress % 1 === 0 ? progress : Math.floor(progress * 10) / 10;
+
+      // Combinar con state.settings para que nunca falten country/language/currencySymbol si companySnapshot es parcial
+      const settingsToUse = lastPaymentLog.companySnapshot
+        ? { ...state.settings, ...lastPaymentLog.companySnapshot }
+        : state.settings;
+
+      const remainingBalance = Math.max(0, (loan.totalAmount || 0) - totalPaidAtThatMoment);
+      const parsedLogDate = lastPaymentLog.date ? new Date(lastPaymentLog.date) : new Date();
+      const safeDateStr = isNaN(parsedLogDate.getTime()) ? new Date().toLocaleString() : parsedLogDate.toLocaleString();
+
+      const receiptData: ReceiptData = {
+        clientName: client.name,
+        collectorName: getReceiptCollectorName(loan, client, state.users, state.currentUser, state.loans, lastPaymentLog.recordedBy || (lastPaymentLog as any).recorded_by),
+        amountPaid: amountPaidInLastLog,
+        previousBalance: Math.max(0, (loan.totalAmount || 0) - (totalPaidAtThatMoment - amountPaidInLastLog)),
+        loanId: loan.id,
+        startDate: loan.createdAt || new Date().toISOString(),
+        expiryDate: lastDueDate,
+        daysOverdue: remainingBalance <= 0.01 ? 0 : getDaysOverdue(loan, settingsToUse, totalPaidAtThatMoment),
+        remainingBalance,
+        paidInstallments: paidInstCount,
+        totalInstallments: loan.totalInstallments || 0,
+        isRenewal: lastPaymentLog.isRenewal,
+        isVirtual: lastPaymentLog.isVirtual,
+        installmentValue: loan.installmentValue || 0,
+        totalPaidAmount: totalPaidAtThatMoment,
+        principal: loan.totalAmount || 0,
+
+        companyNameManual: settingsToUse.companyName || null,
+        companyAliasManual: settingsToUse.companyAlias || null,
+        contactLabelManual: null,
+        contactPhoneManual: settingsToUse.contactPhone || null,
+        companyIdentifierLabelManual: null,
+        companyIdentifierManual: settingsToUse.companyIdentifier || null,
+        shareLabelManual: settingsToUse.shareLabel || null,
+        shareValueManual: settingsToUse.shareValue || null,
+        supportLabelManual: null,
+        supportPhoneManual: settingsToUse.technicalSupportPhone || null,
+        fullDateTimeManual: safeDateStr
+      };
+
+      // Mostrar el último ticket en pantalla SIN disparar Bluetooth automáticamente
+      // (evita cierres nativos en Android cuando no hay impresora conectada o permiso BT;
+      // el usuario puede imprimir con el botón "Re-Imprimir Ticket" o compartir por WhatsApp/Foto).
+      const finalReceipt = generateReceiptText(receiptData, settingsToUse);
+      setReceipt(finalReceipt);
+
+      return true;
+    } catch (err) {
+      console.error('[Loans] Error al abrir último ticket:', err);
+      alert('No se pudo generar la vista del último ticket. Intente nuevamente.');
+      return false;
     }
-
-    // 2. Usar EXACTAMENTE el mismo cálculo de saldo que muestra la cartera de clientes (respetando corte de MIGRACIÓN EXCEL)
-    const totalPaidAtThatMoment = calculateTotalPaidFromLogs(loan, state.collectionLogs);
-    const amountPaidInLastLog = isMigLog(lastPaymentLog) ? (loan.installmentValue || 0) : (lastPaymentLog.amount || 0);
-
-    const installments = Array.isArray(loan.installments) ? loan.installments : [];
-    const lastDueDate = installments.length > 0 ? installments[installments.length - 1].dueDate : loan.createdAt;
-
-    const progress = totalPaidAtThatMoment / (loan.installmentValue || 1);
-    const paidInstCount = progress % 1 === 0 ? progress : Math.floor(progress * 10) / 10;
-
-    const settingsToUse = lastPaymentLog.companySnapshot || state.settings;
-
-    const receiptData: ReceiptData = {
-      clientName: client.name,
-      collectorName: getReceiptCollectorName(loan, client, state.users, state.currentUser, state.loans, lastPaymentLog.recordedBy || (lastPaymentLog as any).recorded_by),
-      amountPaid: amountPaidInLastLog,
-      previousBalance: Math.max(0, loan.totalAmount - (totalPaidAtThatMoment - amountPaidInLastLog)),
-      loanId: loan.id,
-      startDate: loan.createdAt,
-      expiryDate: lastDueDate,
-      daysOverdue: getDaysOverdue(loan, settingsToUse, totalPaidAtThatMoment),
-      remainingBalance: Math.max(0, loan.totalAmount - totalPaidAtThatMoment),
-      paidInstallments: paidInstCount,
-      totalInstallments: loan.totalInstallments,
-      isRenewal: lastPaymentLog.isRenewal,
-      isVirtual: lastPaymentLog.isVirtual,
-      installmentValue: loan.installmentValue,
-      totalPaidAmount: totalPaidAtThatMoment,
-      principal: loan.totalAmount,
-
-      companyNameManual: settingsToUse.companyName || null,
-      companyAliasManual: settingsToUse.companyAlias || null,
-      contactLabelManual: null,
-      contactPhoneManual: settingsToUse.contactPhone || null,
-      companyIdentifierLabelManual: null,
-      companyIdentifierManual: settingsToUse.companyIdentifier || null,
-      shareLabelManual: settingsToUse.shareLabel || null,
-      shareValueManual: settingsToUse.shareValue || null,
-      supportLabelManual: null,
-      supportPhoneManual: settingsToUse.technicalSupportPhone || null,
-      fullDateTimeManual: new Date(lastPaymentLog.date).toLocaleString()
-    };
-
-    // Direct register and UI flow
-    const finalReceipt = generateReceiptText(receiptData, settingsToUse);
-    setReceipt(finalReceipt);
-
-    // Silent print
-    const { printText } = await import('../services/bluetoothPrinterService');
-    printText(finalReceipt).catch(() => { });
-
-    // WhatsApp - REMOVED automatic "ticket" word opening to satisfy "only print" request
-    /*
-    if (client) {
-      const phone = (client.phone || '').replace(/\D/g, '');
-      window.open(`https://wa.me/${normalizePhone(phone, state.settings.country)}?text=${encodeURIComponent('registro')}`, '_blank');
-    }
-    */
-
-    return true; // Indicar éxito
   };
 
   const handleShareLastReceiptAsPhoto = async (loanId: string) => {
-    const loan = (Array.isArray(state.loans) ? state.loans : []).find(l => l.id === loanId);
-    if (!loan) return;
+    try {
+      const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+      const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
+      const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
 
-    const client = (Array.isArray(state.clients) ? state.clients : []).find(c => c.id === loan.clientId);
-    if (!client) return;
+      let loan = loansSafe.find(l => l.id === loanId);
+      if (!loan) return;
 
-    // 1. Encontrar el ÚLTIMO pago registrado (priorizando pagos reales sobre log de migración)
-    const isMigLog = (l: any) => String(l.id || '').startsWith('LOG-MIG-') || String(l.notes || '').includes('MIGRACIÓN EXCEL') || l.is_migration || l.isMigration;
-    const allPaymentLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : [])
-      .filter(l => l.loanId === loan.id && l.type === CollectionLogType.PAYMENT && !l.isOpening && !l.deletedAt);
+      const client = clientsSafe.find(c => c.id === (loan!.clientId || (loan as any).client_id));
+      if (!client) return;
 
-    const sortedPaymentLogs = [...allPaymentLogs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    const latestMig = sortedPaymentLogs.find(isMigLog);
-    const migTime = latestMig ? new Date(latestMig.date).getTime() : 0;
-    const lastPaymentLog = sortedPaymentLogs.find(l => !isMigLog(l) && new Date(l.date).getTime() >= migTime)
-      || sortedPaymentLogs.find(l => !isMigLog(l))
-      || sortedPaymentLogs[0];
+      const isMigLog = (l: any) => String(l.id || '').startsWith('LOG-MIG-') || String(l.notes || '').includes('MIGRACIÓN EXCEL') || l.is_migration || l.isMigration;
+      let allPaymentLogs = logsSafe.filter(l =>
+        (l.loanId === loan!.id || (l as any).loan_id === loan!.id) &&
+        l.type === CollectionLogType.PAYMENT &&
+        !l.isOpening &&
+        !l.deletedAt &&
+        !(l as any).deleted_at
+      );
 
-    if (!lastPaymentLog) {
-      alert("No hay pagos registrados para este crédito.");
-      return;
+      if (allPaymentLogs.length === 0) {
+        allPaymentLogs = logsSafe.filter(l =>
+          (l.clientId === client.id || (l as any).client_id === client.id) &&
+          l.type === CollectionLogType.PAYMENT &&
+          !l.isOpening &&
+          !l.deletedAt &&
+          !(l as any).deleted_at
+        );
+      }
+
+      const sortedPaymentLogs = [...allPaymentLogs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const latestMig = sortedPaymentLogs.find(isMigLog);
+      const migTime = latestMig ? new Date(latestMig.date).getTime() : 0;
+      const lastPaymentLog = sortedPaymentLogs.find(l => !isMigLog(l) && new Date(l.date).getTime() >= migTime)
+        || sortedPaymentLogs.find(l => !isMigLog(l))
+        || sortedPaymentLogs[0];
+
+      if (!lastPaymentLog) {
+        alert("No hay pagos registrados para este cliente.");
+        return;
+      }
+
+      const logLoanId = lastPaymentLog.loanId || (lastPaymentLog as any).loan_id;
+      if (logLoanId && logLoanId !== loan.id) {
+        const matchedLoan = loansSafe.find(l => l.id === logLoanId);
+        if (matchedLoan) loan = matchedLoan;
+      }
+
+      const totalPaidAtThatMoment = calculateTotalPaidFromLogs(loan, logsSafe);
+      const amountPaidInLastLog = isMigLog(lastPaymentLog) ? (loan.installmentValue || 0) : (lastPaymentLog.amount || 0);
+
+      const installments = Array.isArray(loan.installments) ? loan.installments : [];
+      const lastDueDate = installments.length > 0 ? installments[installments.length - 1].dueDate : (loan.createdAt || new Date().toISOString());
+
+      const progress = totalPaidAtThatMoment / (loan.installmentValue || 1);
+      const paidInstCount = progress % 1 === 0 ? progress : Math.floor(progress * 10) / 10;
+
+      const settingsToUse = lastPaymentLog.companySnapshot
+        ? { ...state.settings, ...lastPaymentLog.companySnapshot }
+        : state.settings;
+
+      const remainingBalance = Math.max(0, (loan.totalAmount || 0) - totalPaidAtThatMoment);
+      const parsedLogDate = lastPaymentLog.date ? new Date(lastPaymentLog.date) : new Date();
+      const safeDateStr = isNaN(parsedLogDate.getTime()) ? new Date().toLocaleString() : parsedLogDate.toLocaleString();
+
+      const receiptData: ReceiptData = {
+        clientName: client.name,
+        collectorName: getReceiptCollectorName(loan, client, state.users, state.currentUser, state.loans, lastPaymentLog.recordedBy || (lastPaymentLog as any).recorded_by),
+        amountPaid: amountPaidInLastLog,
+        previousBalance: Math.max(0, (loan.totalAmount || 0) - (totalPaidAtThatMoment - amountPaidInLastLog)),
+        loanId: loan.id,
+        startDate: loan.createdAt || new Date().toISOString(),
+        expiryDate: lastDueDate,
+        daysOverdue: remainingBalance <= 0.01 ? 0 : getDaysOverdue(loan, settingsToUse, totalPaidAtThatMoment),
+        remainingBalance,
+        paidInstallments: paidInstCount,
+        totalInstallments: loan.totalInstallments || 0,
+        isRenewal: lastPaymentLog.isRenewal,
+        isVirtual: lastPaymentLog.isVirtual,
+        installmentValue: loan.installmentValue || 0,
+        totalPaidAmount: totalPaidAtThatMoment,
+        principal: loan.totalAmount || 0,
+
+        companyNameManual: settingsToUse.companyName || null,
+        companyAliasManual: settingsToUse.companyAlias || null,
+        contactLabelManual: null,
+        contactPhoneManual: settingsToUse.contactPhone || null,
+        companyIdentifierLabelManual: null,
+        companyIdentifierManual: settingsToUse.companyIdentifier || null,
+        shareLabelManual: settingsToUse.shareLabel || null,
+        shareValueManual: settingsToUse.shareValue || null,
+        supportLabelManual: null,
+        supportPhoneManual: settingsToUse.technicalSupportPhone || null,
+        fullDateTimeManual: safeDateStr
+      };
+
+      const finalReceipt = generateReceiptText(receiptData, settingsToUse);
+      setReceipt(finalReceipt);
+
+      setTimeout(() => {
+        handleShareReceiptPhoto();
+      }, 600);
+    } catch (err) {
+      console.error('[Loans] Error al compartir foto de último ticket:', err);
+      alert('No se pudo generar la foto del último ticket.');
     }
-
-    // 2. Usar EXACTAMENTE el mismo cálculo de saldo que muestra la cartera de clientes (respetando corte de MIGRACIÓN EXCEL)
-    const totalPaidAtThatMoment = calculateTotalPaidFromLogs(loan, state.collectionLogs);
-    const amountPaidInLastLog = isMigLog(lastPaymentLog) ? (loan.installmentValue || 0) : (lastPaymentLog.amount || 0);
-
-    const installments = Array.isArray(loan.installments) ? loan.installments : [];
-    const lastDueDate = installments.length > 0 ? installments[installments.length - 1].dueDate : loan.createdAt;
-
-    const progress = totalPaidAtThatMoment / (loan.installmentValue || 1);
-    const paidInstCount = progress % 1 === 0 ? progress : Math.floor(progress * 10) / 10;
-
-    const settingsToUse = lastPaymentLog.companySnapshot || state.settings;
-
-    const receiptData: ReceiptData = {
-      clientName: client.name,
-      collectorName: getReceiptCollectorName(loan, client, state.users, state.currentUser, state.loans, lastPaymentLog.recordedBy || (lastPaymentLog as any).recorded_by),
-      amountPaid: amountPaidInLastLog,
-      previousBalance: Math.max(0, loan.totalAmount - (totalPaidAtThatMoment - amountPaidInLastLog)),
-      loanId: loan.id,
-      startDate: loan.createdAt,
-      expiryDate: lastDueDate,
-      daysOverdue: getDaysOverdue(loan, settingsToUse, totalPaidAtThatMoment),
-      remainingBalance: Math.max(0, loan.totalAmount - totalPaidAtThatMoment),
-      paidInstallments: paidInstCount,
-      totalInstallments: loan.totalInstallments,
-      isRenewal: lastPaymentLog.isRenewal,
-      isVirtual: lastPaymentLog.isVirtual,
-      installmentValue: loan.installmentValue,
-      totalPaidAmount: totalPaidAtThatMoment,
-      principal: loan.totalAmount,
-
-      companyNameManual: settingsToUse.companyName || null,
-      companyAliasManual: settingsToUse.companyAlias || null,
-      contactLabelManual: null,
-      contactPhoneManual: settingsToUse.contactPhone || null,
-      companyIdentifierLabelManual: null,
-      companyIdentifierManual: settingsToUse.companyIdentifier || null,
-      shareLabelManual: settingsToUse.shareLabel || null,
-      shareValueManual: settingsToUse.shareValue || null,
-      supportLabelManual: null,
-      supportPhoneManual: settingsToUse.technicalSupportPhone || null,
-      fullDateTimeManual: new Date(lastPaymentLog.date).toLocaleString()
-    };
-
-    const finalReceipt = generateReceiptText(receiptData, settingsToUse);
-    setReceipt(finalReceipt);
-
-    // Pequeña espera para que el estado 'receipt' se propague y el ref esté disponible
-    setTimeout(() => {
-      handleShareReceiptPhoto();
-    }, 600);
   };
 
   const handleShareReceiptPDF = async () => {
