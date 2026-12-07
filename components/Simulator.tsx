@@ -1,7 +1,7 @@
 import FastInput from './FastInput';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Frequency, AppSettings, AppState, Role, SimulatedOrder, LoanStatus } from '../types';
-import { calculateTotalReturn, generateAmortizationTable, formatCurrency, formatDate, getLocalDateStringForCountry, calculateTotalPaidFromLogs } from '../utils/helpers';
+import { calculateTotalReturn, generateAmortizationTable, formatCurrency, formatDate, getLocalDateStringForCountry, calculateTotalPaidFromLogs, getSearchRelevanceScore } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
 import { v4 as uuidv4 } from 'uuid';
 import { addToSyncQueue } from '../utils/syncQueue';
@@ -106,8 +106,17 @@ const Simulator: React.FC<SimulatorProps> = ({ settings, state }) => {
    }, [state]);
 
    const filteredClients = useMemo(() => {
-      if (!clientSearch.trim()) return visibleClients.slice(0, 50);
-      return visibleClients.filter(c => c.name.toLowerCase().includes(clientSearch.toLowerCase())).slice(0, 50);
+      const q = clientSearch.trim();
+      if (!q) return visibleClients.slice(0, 50);
+      return visibleClients
+         .map(c => ({
+            client: c,
+            score: getSearchRelevanceScore(q, c.name, c.documentId, c.phone, c.secondaryPhone || (c as any).secondary_phone)
+         }))
+         .filter(item => item.score < 99)
+         .sort((a, b) => (a.score !== b.score ? a.score - b.score : a.client.name.localeCompare(b.client.name)))
+         .slice(0, 50)
+         .map(item => item.client);
    }, [visibleClients, clientSearch]);
 
    const handleCargarPedido = () => {

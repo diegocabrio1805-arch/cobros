@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import FastInput from './FastInput';
 import { AppState, CollectionLog, CollectionLogType, PaymentStatus, Role, LoanStatus, Client, Loan, Penalty } from '../types';
-import { formatCurrency, generateReceiptText, getReceiptCollectorName, getDaysOverdue, getLocalDateStringForCountry, generateUUID, calculateTotalPaidFromLogs, convertReceiptForWhatsApp, parseAmount, normalizePhone } from '../utils/helpers';
+import { formatCurrency, generateReceiptText, getReceiptCollectorName, getDaysOverdue, getLocalDateStringForCountry, generateUUID, calculateTotalPaidFromLogs, convertReceiptForWhatsApp, parseAmount, normalizePhone, getSearchRelevanceScore } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
 import { generateNoPaymentAIReminder } from '../services/geminiService';
 import { supabase } from '../utils/supabaseClient';
@@ -306,8 +306,10 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
 
   const filteredRoute = useMemo(() => {
     const validEnriched = Array.isArray(enrichedRoute) ? enrichedRoute : [];
-    if (!debouncedSearch) return validEnriched;
-    const s = debouncedSearch.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
+    const q = debouncedSearch.trim();
+    if (!q) return validEnriched;
+    const s = q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
+    const searchClean = s.replace(/\D/g, '');
     return validEnriched.filter(item => {
       const nameNorm = (item.client?.name || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
       const addressNorm = (item.client?.address || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
@@ -315,14 +317,16 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
       const idNorm = (item.client?.id || '').replace(/\s+/g, "").toLowerCase();
       const phoneNorm = (item.client?.phone || '').replace(/\D/g, '');
       const secondaryPhoneNorm = (item.client?.secondaryPhone || '').replace(/\D/g, '');
-      const searchClean = s.toLowerCase().replace(/\D/g, ''); // For phone numbers
 
       return nameNorm.includes(s) ||
         addressNorm.includes(s) ||
         docNorm.includes(s) ||
         idNorm.includes(s) ||
-        phoneNorm.includes(searchClean || s) ||
-        secondaryPhoneNorm.includes(searchClean || s);
+        (searchClean ? (phoneNorm.includes(searchClean) || secondaryPhoneNorm.includes(searchClean)) : false);
+    }).sort((a, b) => {
+      const sA = getSearchRelevanceScore(q, a.client?.name, a.client?.documentId, a.client?.phone, a.client?.secondaryPhone, a.client?.address);
+      const sB = getSearchRelevanceScore(q, b.client?.name, b.client?.documentId, b.client?.phone, b.client?.secondaryPhone, b.client?.address);
+      return sA - sB;
     });
   }, [enrichedRoute, debouncedSearch]);
 

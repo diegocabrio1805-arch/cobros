@@ -1596,3 +1596,70 @@ export const getShiftDate = (country: string): string => {
   const day = parts.find(p => p.type === 'day')?.value;
   return `${year}-${month}-${day}`;
 };
+
+export const normalizeSearchText = (value?: string | null): string =>
+  (value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * Puntaje de relevancia para búsquedas (menor = más relevante / aparece primero):
+ * 0: Coincidencia exacta con el nombre
+ * 1: El nombre empieza con el texto buscado
+ * 2: Alguna palabra del nombre empieza con el texto buscado (o cédula exacta/prefijo)
+ * 3: El texto aparece en medio del nombre
+ * 4: Coincide con documento, teléfono o dirección
+ * 99: No coincide
+ */
+export const getSearchRelevanceScore = (
+  query: string,
+  name?: string | null,
+  documentId?: string | null,
+  phone?: string | null,
+  secondaryPhone?: string | null,
+  address?: string | null
+): number => {
+  const qNorm = normalizeSearchText(query);
+  if (!qNorm) return 0;
+
+  const qCompact = qNorm.replace(/\s+/g, '');
+  const nameNorm = normalizeSearchText(name);
+  const nameCompact = nameNorm.replace(/\s+/g, '');
+
+  if (nameNorm === qNorm || nameCompact === qCompact) return 0;
+  if (nameNorm.startsWith(qNorm) || nameCompact.startsWith(qCompact)) return 1;
+
+  if (nameNorm) {
+    const words = nameNorm.split(' ');
+    for (let i = 0; i < words.length; i++) {
+      if (words[i].startsWith(qNorm) || words[i].startsWith(qCompact)) {
+        return 2;
+      }
+    }
+    if (nameNorm.includes(qNorm) || nameCompact.includes(qCompact)) return 3;
+  }
+
+  const docNorm = (documentId || '').toLowerCase().replace(/\s+/g, '');
+  if (docNorm) {
+    if (docNorm === qCompact || docNorm.startsWith(qCompact)) return 2;
+    if (docNorm.includes(qCompact)) return 4;
+  }
+
+  const qDigits = qCompact.replace(/\D/g, '');
+  if (qDigits) {
+    const phoneNorm = (phone || '').replace(/\D/g, '');
+    const secPhoneNorm = (secondaryPhone || '').replace(/\D/g, '');
+    if (phoneNorm.includes(qDigits) || secPhoneNorm.includes(qDigits)) return 4;
+  }
+
+  if (address) {
+    const addrNorm = normalizeSearchText(address);
+    const addrCompact = addrNorm.replace(/\s+/g, '');
+    if (addrNorm.includes(qNorm) || addrCompact.includes(qCompact)) return 4;
+  }
+
+  return 99;
+};

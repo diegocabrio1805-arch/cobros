@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Client, AppState, Loan, Frequency, LoanStatus, CollectionLog, CollectionLogType, Role, PaymentStatus, User } from '../types';
-import { formatCurrency, formatRawNumber, calculateTotalReturn, generateAmortizationTable, formatDate, generateReceiptText, getAssignedCollectorName, getDaysOverdue, getLocalDateStringForCountry, generateUUID, convertReceiptForWhatsApp, calculateTotalPaidFromLogs, getRenewalButtonColor, parseAmount, getCountryPhonePrefix, normalizePhone, isHoliday, parseUniversalCoordinates } from '../utils/helpers';
+import { formatCurrency, formatRawNumber, calculateTotalReturn, generateAmortizationTable, formatDate, generateReceiptText, getAssignedCollectorName, getDaysOverdue, getLocalDateStringForCountry, generateUUID, convertReceiptForWhatsApp, calculateTotalPaidFromLogs, getRenewalButtonColor, parseAmount, getCountryPhonePrefix, normalizePhone, isHoliday, parseUniversalCoordinates, getSearchRelevanceScore } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
 import { generateNoPaymentAIReminder } from '../services/geminiService';
 import { ColoredReceipt } from './ColoredReceipt';
@@ -895,8 +895,14 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         return addedByLower === collectorLower || !!anyHistoricLoan;
       });
     }
-    // SAFE SORT (NaN PROOF)
+    // SAFE SORT (NaN PROOF) + Relevancia de búsqueda
+    const q = debouncedSearch.trim();
     return [...clients].sort((a, b) => {
+      if (q) {
+        const sA = getSearchRelevanceScore(q, a.name, a.documentId, a.phone, a.secondaryPhone || (a as any).secondary_phone);
+        const sB = getSearchRelevanceScore(q, b.name, b.documentId, b.phone, b.secondaryPhone || (b as any).secondary_phone);
+        if (sA !== sB) return sA - sB;
+      }
       const tA = a.createdAt ? new Date(a.createdAt.split('T')[0] + 'T00:00:00').getTime() : 0;
       const tB = b.createdAt ? new Date(b.createdAt.split('T')[0] + 'T00:00:00').getTime() : 0;
       const vA = isNaN(tA) ? 0 : tA;
@@ -957,7 +963,15 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
 
       const metrics = clientMetricsMap[client.id] || getClientMetrics(client);
       return { ...client, _metrics: metrics };
-    }).filter(Boolean).sort((a: any, b: any) => new Date(b._metrics.activeLoan?.createdAt || b.createdAt).getTime() - new Date(a._metrics.activeLoan?.createdAt || a.createdAt).getTime());
+    }).filter(Boolean).sort((a: any, b: any) => {
+      const q = debouncedSearch.trim();
+      if (q) {
+        const sA = getSearchRelevanceScore(q, a.name, a.documentId, a.phone, a.secondaryPhone || a.secondary_phone);
+        const sB = getSearchRelevanceScore(q, b.name, b.documentId, b.phone, b.secondaryPhone || b.secondary_phone);
+        if (sA !== sB) return sA - sB;
+      }
+      return new Date(b._metrics.activeLoan?.createdAt || b.createdAt).getTime() - new Date(a._metrics.activeLoan?.createdAt || a.createdAt).getTime();
+    });
   }, [state.clients, filterStartDate, filterEndDate, viewMode, debouncedSearch, selectedCollector, loansByClientIdMap, clientMetricsMap]);
 
   // HOTFIX PERF: pre-indexar mapas ANTES de renovaciones y cartera (O(n) vs O(n²) anterior)
@@ -1053,7 +1067,15 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         _loan: loan,
         _metrics: m
       };
-    }).filter(Boolean).sort((a, b) => new Date((b as any)._loan.createdAt).getTime() - new Date((a as any)._loan.createdAt).getTime());
+    }).filter(Boolean).sort((a: any, b: any) => {
+      const q = debouncedSearch.trim();
+      if (q) {
+        const sA = getSearchRelevanceScore(q, a.name, a.documentId, a.phone, a.secondaryPhone || a.secondary_phone);
+        const sB = getSearchRelevanceScore(q, b.name, b.documentId, b.phone, b.secondaryPhone || b.secondary_phone);
+        if (sA !== sB) return sA - sB;
+      }
+      return new Date(b._loan.createdAt).getTime() - new Date(a._loan.createdAt).getTime();
+    });
   }, [state.loans, state.clients, filterStartDate, filterEndDate, viewMode, selectedCollector, debouncedSearch, clientMetricsMap, historicLoanCollectorsMap]);
 
   // VISTA EXCEL: CARTERA GENERAL (TODOS LOS CLIENTES POR FECHA DE REGISTRO)
@@ -1101,6 +1123,12 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       const renewalCount = renewalCountMap[client.id] || 0;
       return { ...client, _metrics: metrics, _renewalCount: renewalCount };
     }).sort((a, b) => {
+      const q = debouncedSearch.trim();
+      if (q) {
+        const sA = getSearchRelevanceScore(q, a.name, a.documentId, a.phone, a.secondaryPhone || (a as any).secondary_phone);
+        const sB = getSearchRelevanceScore(q, b.name, b.documentId, b.phone, b.secondaryPhone || (b as any).secondary_phone);
+        if (sA !== sB) return sA - sB;
+      }
       if (carteraSortBy === 'renovaciones') {
         return ((b as any)._renewalCount || 0) - ((a as any)._renewalCount || 0);
       }
@@ -1149,6 +1177,12 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       const metrics = clientMetricsMap[client.id] || getClientMetrics(client);
       return { ...client, _metrics: metrics };
     }).sort((a, b) => {
+      const q = debouncedSearch.trim();
+      if (q) {
+        const sA = getSearchRelevanceScore(q, a.name, a.documentId, a.phone, a.secondaryPhone || (a as any).secondary_phone);
+        const sB = getSearchRelevanceScore(q, b.name, b.documentId, b.phone, b.secondaryPhone || (b as any).secondary_phone);
+        if (sA !== sB) return sA - sB;
+      }
       const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return dateB - dateA;
@@ -1227,6 +1261,14 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       const client = allClients.find(c => c.id === loan.clientId)!;
       const totalPaid = calculateTotalPaidFromLogs(loan, allLogs);
       return { loan, client, totalPaid };
+    }).sort((a, b) => {
+      const q = debouncedSearch.trim();
+      if (q) {
+        const sA = getSearchRelevanceScore(q, a.client?.name, a.client?.documentId, a.client?.phone, a.client?.secondaryPhone || (a.client as any)?.secondary_phone);
+        const sB = getSearchRelevanceScore(q, b.client?.name, b.client?.documentId, b.client?.phone, b.client?.secondaryPhone || (b.client as any)?.secondary_phone);
+        if (sA !== sB) return sA - sB;
+      }
+      return 0;
     }) as { loan: any, client: any, totalPaid: number }[];
   }, [viewMode, state.loans, state.collectionLogs, state.clients, finalizadosDate, finalizadosEndDate, selectedCollector, debouncedSearch, finalizadosStatusFilter]);
 

@@ -3,7 +3,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import FastInput from './FastInput';
 import { createPortal } from 'react-dom';
 import { AppState, Loan, LoanStatus, Role, PaymentStatus, CollectionLog, CollectionLogType, Client, Frequency, Penalty } from '../types';
-import { formatCurrency, generateReceiptText, getReceiptCollectorName, getDaysOverdue, formatDate, generateUUID, ReceiptData, calculateTotalPaidFromLogs, convertReceiptForWhatsApp, normalizePhone } from '../utils/helpers';
+import { formatCurrency, generateReceiptText, getReceiptCollectorName, getDaysOverdue, formatDate, generateUUID, ReceiptData, calculateTotalPaidFromLogs, convertReceiptForWhatsApp, normalizePhone, getSearchRelevanceScore } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
 import { generateAIStatement, generateNoPaymentAIReminder } from '../services/geminiService';
 import { ColoredReceipt } from './ColoredReceipt';
@@ -162,12 +162,18 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
       if (client.isHidden || client.deletedAt) return;
 
       // HOTFIX PERF: usa debouncedSearchTerm en lugar de searchTerm para no recalcular en cada tecla
-      const searchLower = debouncedSearchTerm.toLowerCase();
-      const matchesSearch = client.name.toLowerCase().includes(searchLower) ||
-        (client.address || '').toLowerCase().includes(searchLower) ||
-        (client.documentId || '').includes(searchLower);
-
-      if (!matchesSearch) return;
+      const trimmedSearch = debouncedSearchTerm.trim();
+      if (trimmedSearch) {
+        const score = getSearchRelevanceScore(
+          trimmedSearch,
+          client.name,
+          client.documentId,
+          client.phone,
+          client.secondaryPhone || (client as any).secondary_phone,
+          client.address
+        );
+        if (score >= 99) return;
+      }
 
       const clientLoans = loansByClient.get(client.id) || [];
       
@@ -238,7 +244,10 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
           _consolidatedTotalAmount: 0,
           _consolidatedInstallmentValue: 0,
           _consolidatedMora: 0,
-          _clientName: client.name 
+          _clientName: client.name,
+          _searchScore: debouncedSearchTerm.trim()
+            ? getSearchRelevanceScore(debouncedSearchTerm, client.name, client.documentId, client.phone, client.secondaryPhone || (client as any).secondary_phone, client.address)
+            : 0
         };
       }
       
@@ -276,9 +285,17 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
         _consolidatedInstallmentValue: consolidatedInstallmentValue,
         _consolidatedMora: consolidatedMora,
         _isConsolidated: clientLoans.length > 1,
-        _clientName: client.name 
+        _clientName: client.name,
+        _searchScore: debouncedSearchTerm.trim()
+          ? getSearchRelevanceScore(debouncedSearchTerm, client.name, client.documentId, client.phone, client.secondaryPhone || (client as any).secondary_phone, client.address)
+          : 0
       };
     }).sort((a, b) => {
+      if (debouncedSearchTerm.trim()) {
+        const sA = (a as any)._searchScore ?? 99;
+        const sB = (b as any)._searchScore ?? 99;
+        if (sA !== sB) return sA - sB;
+      }
       if (viewMode === 'vencidos') {
         const moraA = (a as any)._consolidatedMora || 0;
         const moraB = (b as any)._consolidatedMora || 0;

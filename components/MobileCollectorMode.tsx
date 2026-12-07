@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import FastInput from './FastInput';
 import { AppState, Client, CollectionLogType, LoanStatus, Role } from '../types';
-import { formatCurrency, parseAmount, calculateTotalPaidFromLogs, generateUUID, getDaysOverdue, generateReceiptText, getReceiptCollectorName, convertReceiptForWhatsApp, normalizePhone } from '../utils/helpers';
+import { formatCurrency, parseAmount, calculateTotalPaidFromLogs, generateUUID, getDaysOverdue, generateReceiptText, getReceiptCollectorName, convertReceiptForWhatsApp, normalizePhone, getSearchRelevanceScore } from '../utils/helpers';
 
 // Helper optimizado: abre WhatsApp sin bloquear/cerrar la app en Android (igual que Clients.tsx)
 const openWhatsApp = (phone: string, text: string, countryCode: string) => {
@@ -95,12 +95,18 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
       if (balance <= 0.01) return false;
 
       if (s) {
-        const nameNorm = c.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        const docNorm = (c.documentId || '').toLowerCase().replace(/\s+/g, "");
-        return nameNorm.includes(s) || docNorm.includes(s);
+        const score = getSearchRelevanceScore(searchTerm, c.name, c.documentId, c.phone, c.secondaryPhone || (c as any).secondary_phone);
+        return score < 99;
       }
       return true;
-    }).sort((a,b) => a.name.localeCompare(b.name));
+    }).sort((a, b) => {
+      if (s) {
+        const sA = getSearchRelevanceScore(searchTerm, a.name, a.documentId, a.phone, a.secondaryPhone || (a as any).secondary_phone);
+        const sB = getSearchRelevanceScore(searchTerm, b.name, b.documentId, b.phone, b.secondaryPhone || (b as any).secondary_phone);
+        if (sA !== sB) return sA - sB;
+      }
+      return a.name.localeCompare(b.name);
+    });
     
     return result;
   }, [state.clients, searchTerm, activeClientsMap, state.collectionLogs]);
@@ -192,7 +198,8 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
     setIsWaitingForQrPayment(false);
     setAmountInput('0');
   };
-  const handleGenerateQrMobile = async (clientId: string) => {
+
+  const handleGenerateQrMobile = async (clientId: string) => {
     const loan = activeClientsMap[clientId];
     if (!loan || !state.currentUser) return;
 
