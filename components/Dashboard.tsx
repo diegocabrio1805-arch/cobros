@@ -8,8 +8,9 @@ import PullToRefresh from './PullToRefresh';
 import WeatherWidget from './WeatherWidget';
 import HolidaysWidget from './HolidaysWidget';
 import { addToSyncQueue } from '../utils/syncQueue';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const DashboardChart = React.lazy(() => import('./DashboardChart'));
+const DashboardChart = lazyWithRetry(() => import('./DashboardChart'));
 
 interface DashboardProps {
   state: AppState;

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { Role, LoanStatus, CollectionLogType, User, Loan, Client, CollectionLog } from './types';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { supabase } from './utils/supabaseClient';
@@ -23,30 +24,30 @@ import AppLoading from './components/AppLoading';
 
 // ── CARGA DIFERIDA (Lazy) ── Todo lo pesado se carga después del arranque ──
 // CRÍTICOS del flujo (se descargan en segundo plano, listos cuando el usuario los abre)
-const Dashboard = lazy(() => import('./components/Dashboard'));
-const Clients = lazy(() => import('./components/Clients'));
-const Loans = lazy(() => import('./components/Loans'));
-const CollectionRoute = lazy(() => import('./components/CollectionRoute'));
-const Reports = lazy(() => import('./components/Reports'));
-const MobileCollectorMode = lazy(() => import('./components/MobileCollectorMode'));
-const WeatherWidget = lazy(() => import('./components/WeatherWidget'));
-const HolidaysWidget = lazy(() => import('./components/HolidaysWidget'));
-const MobileOrdersWidget = lazy(() => import('./components/MobileOrdersWidget'));
+const Dashboard = lazyWithRetry(() => import('./components/Dashboard'));
+const Clients = lazyWithRetry(() => import('./components/Clients'));
+const Loans = lazyWithRetry(() => import('./components/Loans'));
+const CollectionRoute = lazyWithRetry(() => import('./components/CollectionRoute'));
+const Reports = lazyWithRetry(() => import('./components/Reports'));
+const MobileCollectorMode = lazyWithRetry(() => import('./components/MobileCollectorMode'));
+const WeatherWidget = lazyWithRetry(() => import('./components/WeatherWidget'));
+const HolidaysWidget = lazyWithRetry(() => import('./components/HolidaysWidget'));
+const MobileOrdersWidget = lazyWithRetry(() => import('./components/MobileOrdersWidget'));
 
 
 // ── CARGA DIFERIDA (Lazy) ── Secciones administrativas/secundarias ──
 // Solo se descargan la primera vez que el Admin/Manager las abre
-const Expenses = lazy(() => import('./components/Expenses'));
-const CollectorCommission = lazy(() => import('./components/CollectorCommission'));
-const Collectors = lazy(() => import('./components/Collectors'));
-const Managers = lazy(() => import('./components/Managers'));
-const CollectorPerformance = lazy(() => import('./components/CollectorPerformance'));
-const Notifications = lazy(() => import('./components/Notifications'));
-const Simulator = lazy(() => import('./components/Simulator'));
-const Settings = lazy(() => import('./components/Settings'));
-const Profile = lazy(() => import('./components/Profile'));
-const Generator = lazy(() => import('./components/Generator/Generator'));
-const QuickAddClientModal = lazy(() => import('./components/QuickAddClientModal'));
+const Expenses = lazyWithRetry(() => import('./components/Expenses'));
+const CollectorCommission = lazyWithRetry(() => import('./components/CollectorCommission'));
+const Collectors = lazyWithRetry(() => import('./components/Collectors'));
+const Managers = lazyWithRetry(() => import('./components/Managers'));
+const CollectorPerformance = lazyWithRetry(() => import('./components/CollectorPerformance'));
+const Notifications = lazyWithRetry(() => import('./components/Notifications'));
+const Simulator = lazyWithRetry(() => import('./components/Simulator'));
+const Settings = lazyWithRetry(() => import('./components/Settings'));
+const Profile = lazyWithRetry(() => import('./components/Profile'));
+const Generator = lazyWithRetry(() => import('./components/Generator/Generator'));
+const QuickAddClientModal = lazyWithRetry(() => import('./components/QuickAddClientModal'));
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
