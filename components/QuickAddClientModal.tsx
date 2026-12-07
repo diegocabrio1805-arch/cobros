@@ -183,7 +183,8 @@ const QuickAddClientModal: React.FC<QuickAddClientModalProps> = ({
         allowCollectorLocationUpdate: false,
         isActive: true,
         addedBy: ownerId,
-      };
+        ...(isPowerUser && assignedCollectorId ? { collectorId: assignedCollectorId } : {}),
+      } as Client;
 
       await onSaveClient(newClient);
       alert('Cliente registrado correctamente. Ya aparece en Clientes / Cartera para completar el resto cuando quieras.');

@@ -569,7 +569,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       frequency: lastLoan?.frequency || Frequency.DAILY,
       startDate: countryTodayStr,
       customHolidays: lastLoan?.customHolidays || [],
-      selectedCollectorId: lastLoan?.collectorId || currentUserId,
+      selectedCollectorId: lastLoan?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by || currentUserId,
       operationTypeCode: '205',
       sellerCode: lastLoan?.sellerCode || client.sellerCode || '',
       promissoryNoteAmount: lastLoan?.promissoryNoteAmount?.toString() || '',
@@ -3008,7 +3008,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                                 </div>
                                 {(() => {
                                   const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-                                  const collectorId = m.activeLoan?.collectorId || loansForClient[0]?.collectorId;
+                                  const collectorId = m.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                                   const isZeroBalance = m.balance <= 1;
                                   const collectorUser = collectorId
                                     ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
@@ -3155,7 +3155,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                             </div>
                             {(() => {
                               const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-                              const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId;
+                              const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                               const isZeroBalance = (client._metrics.balance || 0) <= 1;
                               const collectorUser = collectorId
                                 ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
@@ -3272,7 +3272,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                             </div>
                             {(() => {
                               const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === item.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-                              const collectorId = item._loan?.collectorId || loansForClient[0]?.collectorId;
+                              const collectorId = item._loan?.collectorId || loansForClient[0]?.collectorId || (item as any).collectorId || item.addedBy || (item as any).added_by;
                               const isZeroBalance = (item._metrics?.balance || 0) <= 1;
                               const collectorUser = collectorId
                                 ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
@@ -3405,7 +3405,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                             </div>
                             {(() => {
                               const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-                              const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId;
+                              const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                               const isZeroBalance = (client._metrics?.balance || 0) <= 1;
                               const collectorUser = collectorId
                                 ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
@@ -3543,7 +3543,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                             </div>
                             {(() => {
                               const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-                              const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId;
+                              const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                               const isZeroBalance = (client._metrics?.balance || 0) <= 1;
                               const collectorUser = collectorId
                                 ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
