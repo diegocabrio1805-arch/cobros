@@ -97,18 +97,9 @@ const compressImage = (base64: string, maxWidth = 800, maxHeight = 800): Promise
     img.src = base64;
     img.onload = () => {
       const canvas = document.createElement('canvas');
-      let width = img.width;
-      let height = img.height;
-      if (width > height) {
-        if (width > maxWidth) {
-          height *= maxWidth / width;
-          width = maxWidth;
-        }
-      } else {
-        if (height > maxHeight) {
-          width *= maxHeight / height;
-        }
-      }
+      const scale = Math.min(1, maxWidth / (img.width || 1), maxHeight / (img.height || 1));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext('2d');
@@ -261,51 +252,18 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         return;
       }
 
-      const { jsPDF } = await import('jspdf');
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-
-      // Title
-      doc.setFontSize(16);
-      doc.text(`Expediente: ${client.name} - ${title}`, 10, 15);
-
-      // Dynamic Image Format Detection
-      let format = 'JPEG';
-      if (imageSrc.startsWith('data:image/png')) format = 'PNG';
-      else if (imageSrc.startsWith('data:image/webp')) format = 'WEBP';
-
-      // Add image
-      const imgProps = doc.getImageProperties(imageSrc);
-      const ratio = imgProps.width / imgProps.height;
-      let imgWidth = pageWidth - 20; // 10px margin each side
-      let imgHeight = imgWidth / ratio;
-
-      if (imgHeight > pageHeight - 40) {
-        imgHeight = pageHeight - 40;
-        imgWidth = imgHeight * ratio;
-      }
-
-      // Add white background for PNG transparency support
-      if (format === 'PNG') {
-        doc.setFillColor(255, 255, 255);
-        doc.rect(10, 25, imgWidth, imgHeight, 'F');
-      }
-
-      doc.addImage(imageSrc, format as any, 10, 25, imgWidth, imgHeight);
-
-      // Footer info
-      doc.setFontSize(8);
-      doc.setTextColor(150);
-      doc.text(`Generado por Anexo Cobros - ${new Date().toLocaleString()}`, 10, pageHeight - 10);
-
-      await saveAndOpenPDF(doc, fileName);
+      // Mostrar imagen directamente a pantalla completa (instantáneo, sin generar PDF ni cargar jsPDF)
+      setFullscreenPhoto({
+        src: imageSrc,
+        title: `${client.name || ''} — ${title}`
+      });
     } catch (e) {
-      console.error("Error generating/opening PDF", e);
+      console.error("Error opening photo", e);
       alert("No se pudo abrir la foto. Intente de nuevo.");
     }
   };
 
+  const [fullscreenPhoto, setFullscreenPhoto] = useState<{ src: string; title: string } | null>(null);
   const [whatsappSummaryClient, setWhatsappSummaryClient] = useState<Client | null>(null);
   const [summaryCardModal, setSummaryCardModal] = useState<{
     clientName: string;
@@ -5800,6 +5758,33 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* VISOR DE FOTO A PANTALLA COMPLETA (Tocar en cualquier parte para cerrar) */}
+        {fullscreenPhoto && (
+          <div
+            onClick={() => setFullscreenPhoto(null)}
+            className="fixed inset-0 bg-black/95 z-[10000] flex flex-col items-center justify-center p-4 cursor-pointer animate-fadeIn select-none"
+          >
+            <div className="w-full max-w-4xl flex items-center justify-between text-white/90 pb-3 px-1">
+              <span className="text-xs font-black uppercase tracking-wider truncate">
+                {fullscreenPhoto.title}
+              </span>
+              <span className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white shrink-0">
+                <i className="fa-solid fa-xmark text-base"></i>
+              </span>
+            </div>
+            <div className="flex-1 w-full flex items-center justify-center overflow-hidden">
+              <img
+                src={fullscreenPhoto.src}
+                alt={fullscreenPhoto.title}
+                className="max-w-full max-h-[82vh] w-auto h-auto object-contain rounded-lg shadow-2xl"
+              />
+            </div>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-white/60 pt-3">
+              Toca la imagen para cerrar
+            </p>
           </div>
         )}
       </>
