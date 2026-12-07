@@ -46,10 +46,12 @@ const Simulator = lazy(() => import('./components/Simulator'));
 const Settings = lazy(() => import('./components/Settings'));
 const Profile = lazy(() => import('./components/Profile'));
 const Generator = lazy(() => import('./components/Generator/Generator'));
+const QuickAddClientModal = lazy(() => import('./components/QuickAddClientModal'));
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showQuickAddClient, setShowQuickAddClient] = useState(false);
   const [initialDossierClientId, setInitialDossierClientId] = useState<string | null>(null);
   const [pullY, setPullY] = useState(0);
   const isPulling = useRef(false);
@@ -345,6 +347,49 @@ const App: React.FC = () => {
                   <span className="text-[9px] font-black uppercase tracking-wider truncate">{item.label}</span>
                 </button>
               ))}
+              {(() => {
+                const cu = state.currentUser;
+                let hideQuickAdd = false;
+                if (cu && cu.role === Role.MANAGER) {
+                  hideQuickAdd = !!(cu.hideQuickAddClient ?? cu.payConfig?.hideQuickAddClient);
+                } else if (cu && cu.role === Role.COLLECTOR) {
+                  const mgrId = (cu.managedBy || (cu as any).managed_by || '').toLowerCase();
+                  const mgr = mgrId
+                    ? (Array.isArray(state.users) ? state.users : []).find(u => u && u.id?.toLowerCase() === mgrId)
+                    : undefined;
+                  hideQuickAdd = mgr
+                    ? !!(mgr.hideQuickAddClient ?? mgr.payConfig?.hideQuickAddClient)
+                    : !!(cu.hideQuickAddClient ?? cu.payConfig?.hideQuickAddClient);
+                }
+                if (hideQuickAdd) return null;
+                return (
+              <div className="col-span-2 p-1 pb-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setShowQuickAddClient(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-3 p-4 rounded-2xl border border-orange-400/80 bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-lg shadow-orange-500/25 transition-all active:scale-95 cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white text-lg font-black">
+                      <i className="fa-solid fa-plus"></i>
+                    </div>
+                    <div className="flex flex-col items-start leading-tight">
+                      <span className="text-[11px] font-black uppercase tracking-widest">
+                        + AGREGAR CLIENTE
+                      </span>
+                      <span className="text-[8px] font-bold text-orange-100 uppercase tracking-tighter">
+                        Registro Rápido (Datos, GPS y Fotos)
+                      </span>
+                    </div>
+                  </div>
+                  <i className="fa-solid fa-chevron-right text-xs text-white/80"></i>
+                </button>
+              </div>
+                );
+              })()}
               <div className="col-span-2 p-1">
                 <button 
                   disabled={isSyncing}
@@ -532,6 +577,16 @@ const App: React.FC = () => {
           </div>
         </main>
         {isPowerUser && <LicenseReminder currentUser={state.currentUser} users={filteredState.users} />}
+        {showQuickAddClient && (
+          <Suspense fallback={null}>
+            <QuickAddClientModal
+              state={filteredState}
+              activeLocation={activeLocation}
+              onClose={() => setShowQuickAddClient(false)}
+              onSaveClient={(client) => addClient(client)}
+            />
+          </Suspense>
+        )}
       </div>
     </ErrorBoundary>
   );

@@ -113,6 +113,7 @@ export interface PayConfig {
   monthly?: number;
   weekly?: number;
   hideReports?: boolean;
+  hideQuickAddClient?: boolean;
 }
 
 export interface User {
@@ -129,6 +130,7 @@ export interface User {
   homeLocation?: { lat: number; lng: number }; // Ubicación GPS de la casa
   requiresLocation?: boolean; // Si está activado, obliga a tener GPS encendido
   hideReports?: boolean; // Si está activado en un Gerente, oculta la pestaña Reportes solo para ese gerente
+  hideQuickAddClient?: boolean; // Si está activado en un Gerente, oculta el botón rápido "+ AGREGAR CLIENTE" para ese gerente y sus cobradores
   deletedAt?: string; // Soft delete timestamp para ocular gerentes eliminados
     watchExpiresAt?: string; // Fecha y hora (ISO) hasta donde est vigilado este usuario
   payConfig?: PayConfig; // Configuración de sueldo o comisión

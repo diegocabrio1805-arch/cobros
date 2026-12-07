@@ -25,7 +25,8 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
     role: Role.MANAGER,
     blocked: false,
     expiryDate: '',
-    hideReports: false
+    hideReports: false,
+    hideQuickAddClient: false
   });
 
   // Estados para Cobradores del Gerente
@@ -77,9 +78,11 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
       expiryDate: formData.expiryDate,
       managedBy: state.currentUser?.id,
       hideReports: formData.hideReports,
+      hideQuickAddClient: formData.hideQuickAddClient,
       payConfig: {
         ...(existingUser?.payConfig || {}),
-        hideReports: formData.hideReports
+        hideReports: formData.hideReports,
+        hideQuickAddClient: formData.hideQuickAddClient
       }
     };
     if (editingUserId) onUpdateUser(userData);
@@ -90,7 +93,7 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
   const closeModal = () => {
     setShowModal(false);
     setEditingUserId(null);
-    setFormData({ name: '', username: '', password: '', role: Role.MANAGER, blocked: false, expiryDate: '', hideReports: false });
+    setFormData({ name: '', username: '', password: '', role: Role.MANAGER, blocked: false, expiryDate: '', hideReports: false, hideQuickAddClient: false });
   };
 
   const handleEdit = (user: User) => {
@@ -102,7 +105,8 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
       role: user.role,
       blocked: !!user.blocked,
       expiryDate: user.expiryDate || '',
-      hideReports: !!(user.hideReports ?? user.payConfig?.hideReports)
+      hideReports: !!(user.hideReports ?? user.payConfig?.hideReports),
+      hideQuickAddClient: !!(user.hideQuickAddClient ?? user.payConfig?.hideQuickAddClient)
     });
     setShowModal(true);
   };
@@ -653,6 +657,22 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
                       onChange={(e) => setFormData({ ...formData, hideReports: e.target.checked })}
                     />
                     <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between p-4 bg-orange-50/80 border border-orange-300 rounded-2xl">
+                  <div>
+                    <p className="text-[9px] font-black text-slate-950 uppercase">Agregar Clientes</p>
+                    <p className="text-[7px] font-bold text-slate-700 opacity-80 uppercase">Ocultar botón rápido + Agregar Cliente a este gerente y sus cobradores</p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="sr-only peer"
+                      checked={formData.hideQuickAddClient}
+                      onChange={(e) => setFormData({ ...formData, hideQuickAddClient: e.target.checked })}
+                    />
+                    <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
                   </label>
                 </div>
               </div>

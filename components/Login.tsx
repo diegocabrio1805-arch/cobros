@@ -183,8 +183,21 @@ const Login: React.FC<LoginProps> = ({ onLogin, users, onGenerateManager, onSync
             requiresLocation: profileData.requires_location,
             payConfig: profileData.pay_config || undefined,
             hideReports: !!(profileData.pay_config?.hideReports ?? profileData.hide_reports),
+            hideQuickAddClient: !!(profileData.pay_config?.hideQuickAddClient ?? profileData.hide_quick_add_client),
             deletedAt: profileData.deleted_at,
           };
+          if (mappedProfile.role === Role.COLLECTOR && mappedProfile.managedBy) {
+            try {
+              const { data: mgrData } = await supabase
+                .from('profiles')
+                .select('pay_config')
+                .eq('id', mappedProfile.managedBy)
+                .maybeSingle();
+              if (mgrData?.pay_config?.hideQuickAddClient) {
+                mappedProfile.hideQuickAddClient = true;
+              }
+            } catch { /* ignore */ }
+          }
           if (onSyncUser) onSyncUser(mappedProfile);
           handleSuccessfulLogin(mappedProfile);
           return;

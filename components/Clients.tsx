@@ -4097,40 +4097,27 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                     </div>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap justify-end">
-                    {!isEditingClient && (
-                      <>
-                        <button
-                          disabled={isSharing}
-                          onClick={handleShareLegajo}
-                          className={`px-3 py-2 bg-emerald-500 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all ${isSharing ? 'opacity-50' : ''}`}
-                        >
-                          {isSharing ? <i className="fa-solid fa-spinner animate-spin text-xs"></i> : <i className="fa-brands fa-whatsapp text-xs"></i>}
-                          <span className="hidden xs:inline">{isSharing ? 'GENERANDO...' : 'COMPARTIR'}</span>
-                          {!isSharing && <span className="xs:hidden">{state.settings.language === 'fr' ? 'ENVOYER' : 'ENVIAR'}</span>}
-                        </button>
-                        {isAdminOrManager && (
-                          <>
-                            <button onClick={() => setActiveTab?.('settings')} className="px-3 py-2 bg-blue-600 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
-                              <i className="fa-solid fa-building text-xs"></i>
-                              <span className="hidden sm:inline">{state.settings.language === 'fr' ? 'ÉDITER ENTREPRISE' : 'EDITAR EMPRESA'}</span>
-                              <span className="sm:hidden text-[7px]">{state.settings.language === 'fr' ? 'ENTREPRISE' : 'Empresa'}</span>
-                            </button>
-                            <button onClick={handleOpenCustomNoPay} className="px-3 py-2 bg-amber-500 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
-                              <i className="fa-solid fa-comment-slash text-xs"></i>
-                              <span className="hidden sm:inline">{state.settings.language === 'fr' ? 'ÉDITER NON-PAIEMENT' : 'EDITAR NO PAGO'}</span>
-                              <span className="sm:hidden text-[7px]">{state.settings.language === 'fr' ? 'NON-PAIEMENT' : 'NO PAGO'}</span>
-                            </button>
-                          </>
-                        )}
-                      </>
-                    )}
                     {(isAdminOrManager || clientInLegajo.allowCollectorLocationUpdate) && (
                       <button
                         onClick={isEditingClient ? () => setIsEditingClient(false) : handleStartEdit}
-                        className={`px-3 py-2 rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest transition-all ${isEditingClient ? 'bg-red-600 text-white' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                        className={`px-3 py-2 rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest shadow-lg active:scale-95 transition-all ${isEditingClient ? 'bg-slate-700 hover:bg-slate-600 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
                       >
-                        {isEditingClient ? (state.settings.language === 'fr' ? 'ANNULER' : 'CANCELAR') : (state.settings.language === 'fr' ? 'ÉDITER' : 'EDITAR')}
+                        {isEditingClient ? (state.settings.language === 'fr' ? 'ANNULER' : 'CANCELAR') : (state.settings.language === 'fr' ? 'ÉDITER DONNÉES' : 'EDITAR DATOS')}
                       </button>
+                    )}
+                    {!isEditingClient && isAdminOrManager && (
+                      <>
+                        <button onClick={() => setActiveTab?.('settings')} className="px-3 py-2 bg-blue-600 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
+                          <i className="fa-solid fa-building text-xs"></i>
+                          <span className="hidden sm:inline">{state.settings.language === 'fr' ? 'ÉDITER ENTREPRISE' : 'EDITAR EMPRESA'}</span>
+                          <span className="sm:hidden text-[7px]">{state.settings.language === 'fr' ? 'ENTREPRISE' : 'Empresa'}</span>
+                        </button>
+                        <button onClick={handleOpenCustomNoPay} className="px-3 py-2 bg-amber-500 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
+                          <i className="fa-solid fa-comment-slash text-xs"></i>
+                          <span className="hidden sm:inline">{state.settings.language === 'fr' ? 'ÉDITER NON-PAIEMENT' : 'EDITAR NO PAGO'}</span>
+                          <span className="sm:hidden text-[7px]">{state.settings.language === 'fr' ? 'NON-PAIEMENT' : 'NO PAGO'}</span>
+                        </button>
+                      </>
                     )}
                     <button onClick={() => { setShowLegajo(null); setIsEditingClient(false); }} className="w-8 h-8 md:w-9 md:h-9 bg-white/10 text-white rounded-md flex items-center justify-center hover:bg-red-600 transition-all shrink-0"><i className="fa-solid fa-xmark text-lg"></i></button>
                   </div>
