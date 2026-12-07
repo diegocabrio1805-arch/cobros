@@ -716,14 +716,20 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
         setReceipt(finalReceipt);
         setShowPaymentInput(false);
 
-        // Silent print
-        const { printText } = await import('../services/bluetoothPrinterService');
-        printText(finalReceipt).catch(() => { });
+        // Silent print (no bloqueante)
+        import('../services/bluetoothPrinterService').then(({ printText }) => {
+          printText(finalReceipt).catch(() => { });
+        }).catch(() => { });
 
         // WhatsApp
         if (client) {
-          const phone = (client.phone || '').replace(/\D/g, '');
-          window.open(`https://wa.me/${phone.length === 10 ? '57' + phone : phone}?text=${encodeURIComponent("registro")}`, '_blank');
+          const targetPhone = normalizePhone(client.phone || '', state.settings.country);
+          const wpUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent("registro")}`;
+          if (Capacitor.isNativePlatform()) {
+            window.open(wpUrl, '_system');
+          } else {
+            window.open(wpUrl, '_blank');
+          }
         }
       } else if (type === CollectionLogType.NO_PAGO) {
         const client = state.clients.find(c => c.id === loan.clientId);

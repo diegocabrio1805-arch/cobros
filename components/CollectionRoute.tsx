@@ -751,10 +751,10 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
 
       if (!canvas) throw new Error("No se pudo crear el lienzo.");
 
-      // Obtener nombre del cliente del recibo para el nombre del archivo
+      // Obtener nombre del cliente del recibo para el nombre del archivo (sanitizado para Android Cache)
       const clientMatch = receipt.match(/CLIENTE: (.*)\n/);
-      const clientName = clientMatch ? clientMatch[1].trim() : 'Recibo';
-      const fileName = `Recibo_${clientName.replace(/\s+/g, '_')}_${new Date().getTime()}.jpg`;
+      const clientName = (clientMatch ? clientMatch[1].trim() : 'Recibo').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const fileName = `Recibo_${clientName}_${new Date().getTime()}.jpg`;
 
       if (!Capacitor.isNativePlatform()) {
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));

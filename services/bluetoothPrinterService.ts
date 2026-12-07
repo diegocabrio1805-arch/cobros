@@ -7,9 +7,16 @@ let connectedDevice: any = null;
 let printerCharacteristic: any = null;
 let isNativeConnection = false;
 let isCurrentlyPrinting = false;
+let activeConnectPromise: Promise<boolean> | null = null;
 let connectionKeeperInterval: any = null; // Interval ID for keep-alive
 // Listener de estado de la app (Capacitor) — guardamos referencia para poder removerla al reiniciar
 let appStateListenerHandle: any = null;
+
+const withTimeout = <T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+    Promise.race([
+        promise,
+        new Promise<T>(resolve => setTimeout(() => resolve(fallback), ms))
+    ]);
 
 // Cola de tickets pendientes: Si la impresora estaba apagada, se imprimen al reconectar
 const pendingPrintQueue: { text: string; timestamp: number }[] = [];
@@ -107,140 +114,212 @@ const attemptNativeConnection = async (address: string, attemptNumber = 1, silen
         const bs = getBluetoothSerial();
         if (!bs) return false;
 
-        // Estrategia: Intentar conexión Segura primero, luego Insegura
-        return new Promise((resolve) => {
+        // Estrategia: Intentar conexión Segura primero, luego Insegura (con timeout para evitar cuelgues nativos)
+        return await withTimeout(new Promise<boolean>((resolve) => {
+            let settled = false;
+            const finish = (ok: boolean) => {
+                if (settled) return;
+                settled = true;
+                resolve(ok);
+            };
+
             if (!silent) console.log(`[Bluetooth] Connection attempt ${attemptNumber} (Secure) to ${address}...`);
-            bs.connect(
-                address,
-                () => {
-                    if (!silent) console.log(`[Bluetooth] ✓ Secure connection successful`);
-                    isNativeConnection = true;
-                    connectedDevice = { address };
-                    localStorage.setItem(PRINTER_STORAGE_KEY, address);
-                    resolve(true);
-                },
-                (err: any) => {
-                    if (!silent) console.warn(`[Bluetooth] Secure failed, attempting Insecure...`);
-                    // Intentar conexión Insegura como fallback (necesaria para muchas impresoras baratas)
-                    bs.connectInsecure(
-                        address,
-                        () => {
-                            if (!silent) console.log(`[Bluetooth] ✓ Insecure connection successful`);
-                            isNativeConnection = true;
-                            connectedDevice = { address };
-                            localStorage.setItem(PRINTER_STORAGE_KEY, address);
-                            resolve(true);
-                        },
-                        (errInsecure: any) => {
-                            if (!silent) console.warn(`[Bluetooth] ✗ Both Secure and Insecure failed:`, errInsecure?.message || errInsecure);
-                            resolve(false);
+            try {
+                bs.connect(
+                    address,
+                    () => {
+                        if (!silent) console.log(`[Bluetooth] ✓ Secure connection successful`);
+                        isNativeConnection = true;
+                        connectedDevice = { address };
+                        localStorage.setItem(PRINTER_STORAGE_KEY, address);
+                        finish(true);
+                    },
+                    () => {
+                        if (!silent) console.warn(`[Bluetooth] Secure failed, attempting Insecure...`);
+                        try {
+                            bs.connectInsecure(
+                                address,
+                                () => {
+                                    if (!silent) console.log(`[Bluetooth] ✓ Insecure connection successful`);
+                                    isNativeConnection = true;
+                                    connectedDevice = { address };
+                                    localStorage.setItem(PRINTER_STORAGE_KEY, address);
+                                    finish(true);
+                                },
+                                (errInsecure: any) => {
+                                    if (!silent) console.warn(`[Bluetooth] ✗ Both Secure and Insecure failed:`, errInsecure?.message || errInsecure);
+                                    finish(false);
+                                }
+                            );
+                        } catch (e2) {
+                            console.warn('[Bluetooth] Exception in connectInsecure:', e2);
+                            finish(false);
                         }
-                    );
-                }
-            );
-        });
+                    }
+                );
+            } catch (e1) {
+                console.warn('[Bluetooth] Exception in connect:', e1);
+                finish(false);
+            }
+        }), 7000, false);
     } catch (e) {
         console.warn(`[Bluetooth] Exception in attemptNativeConnection ${attemptNumber}:`, e);
         return false;
     }
 };
 
-export const connectToPrinter = async (addressOrId?: string, forceReconnect = false, silent = false): Promise<boolean> => {
-    // A. Intento Nativo con Retries
-    if (await waitForPlugin()) {
-        const bs = getBluetoothSerial();
+export const connectToPrinter = async (
+    addressOrId?: string,
+    forceReconnect = false,
+    silent = false,
+    maxRetries = CONNECTION_RETRIES
+): Promise<boolean> => {
+    // Evitar llamadas concurrentes a bs.connect() que pueden crashear el hilo nativo en Android
+    if (activeConnectPromise) {
+        return activeConnectPromise;
+    }
+
+    const run = async (): Promise<boolean> => {
+        // A. Intento Nativo con Retries
+        const bsImmediate = getBluetoothSerial();
         const savedAddress = localStorage.getItem(PRINTER_STORAGE_KEY);
         const targetAddress = addressOrId || savedAddress;
 
-        if (!targetAddress) {
-            if (!silent) console.log("No address provided and none saved.");
-            return false;
+        if (bsImmediate || (addressOrId && await waitForPlugin())) {
+            const bs = getBluetoothSerial();
+            if (!bs) return false;
+
+            if (!targetAddress) {
+                if (!silent) console.log("No address provided and none saved.");
+                return false;
+            }
+
+            try {
+                // Verificar que Bluetooth esté encendido antes de tocar sockets nativos
+                const btEnabled = await withTimeout(
+                    new Promise<boolean>(r => {
+                        try {
+                            bs.isEnabled(() => r(true), () => r(false));
+                        } catch {
+                            r(false);
+                        }
+                    }),
+                    1500,
+                    false
+                );
+                if (!btEnabled) {
+                    if (!silent) console.log('[Bluetooth] Adaptador Bluetooth apagado o sin permiso.');
+                    return false;
+                }
+
+                // FAST PATH: Verificar si ya está conectado al dispositivo correcto
+                if (!forceReconnect) {
+                    const isConnectedNow = await withTimeout(
+                        new Promise<boolean>(r => {
+                            try {
+                                bs.isConnected(() => r(true), () => r(false));
+                            } catch {
+                                r(false);
+                            }
+                        }),
+                        1500,
+                        false
+                    );
+                    if (isConnectedNow) {
+                        if (!silent) console.log('[Bluetooth] Fast Path: Already connected');
+                        isNativeConnection = true;
+                        connectedDevice = { address: targetAddress };
+                        return true;
+                    }
+                }
+
+                // Solo desconectar si forzamos reconexión o falló el chequeo rápido
+                if (forceReconnect) {
+                    try {
+                        await withTimeout(
+                            new Promise<void>(r => {
+                                try {
+                                    bs.disconnect(() => r(), () => r());
+                                } catch {
+                                    r();
+                                }
+                            }),
+                            1500,
+                            undefined
+                        );
+                        await sleep(300);
+                    } catch (e) {
+                        if (!silent) console.log('[Bluetooth] No previous connection to clear');
+                    }
+                }
+
+                // Intentar conectar con retries optimizados
+                if (!silent) console.log(`[Bluetooth] Starting connection to ${targetAddress}...`);
+                const attempts = Math.max(1, maxRetries);
+                for (let i = 0; i < attempts; i++) {
+                    const success = await attemptNativeConnection(targetAddress, i + 1, silent);
+                    if (success) {
+                        await sleep(200);
+                        return true;
+                    }
+                    if (i < attempts - 1) {
+                        const delay = RETRY_DELAY * (i + 1);
+                        if (!silent) console.log(`[Bluetooth] Waiting ${delay}ms before retry...`);
+                        await sleep(delay);
+                    }
+                }
+                return false;
+            } catch (err) {
+                if (!silent) console.warn("[Bluetooth] Exception in connectToPrinter:", err);
+                return false;
+            }
         }
+
+        // B. Fallback Web Bluetooth (si no hay plugin y el usuario invocó conexión manual)
+        if (!('bluetooth' in navigator) || silent) return false;
 
         try {
+            const optionalServices = [
+                '000018f0-0000-1000-8000-00805f9b34fb',
+                'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+                '49535343-fe7d-4ae5-8fa9-9fafd205e455'
+            ];
+            // @ts-ignore
+            const device = await navigator.bluetooth.requestDevice({
+                acceptAllDevices: true,
+                optionalServices: optionalServices
+            });
+            const server = await device.gatt.connect();
 
-        // FAST PATH: Verificar si ya está conectado al dispositivo correcto
-        if (!forceReconnect) {
-            const isConnectedNow = await new Promise<boolean>(r => bs.isConnected(() => r(true), () => r(false)));
-            if (isConnectedNow) {
-                if (!silent) console.log('[Bluetooth] Fast Path: Already connected');
-                isNativeConnection = true;
-                connectedDevice = { address: targetAddress };
-                return true;
+            let service;
+            let characteristics = [];
+            for (const uuid of optionalServices) {
+                try {
+                    service = await server.getPrimaryService(uuid);
+                    characteristics = await service.getCharacteristics();
+                    if (characteristics.length > 0) break;
+                } catch (e) {
+                    // Ignore and try next service
+                }
             }
-        }
 
-        // Solo desconectar si forzamos reconexión o falló el chequeo rápido
-        if (forceReconnect) {
-            try {
-                await new Promise<void>(r => bs.disconnect(() => r(), () => r()));
-                await sleep(500); // Increased wait time for complete hardware reset
-            } catch (e) {
-                if (!silent) console.log('[Bluetooth] No previous connection to clear');
+            if (characteristics.length === 0) {
+                return false;
             }
-        }
 
-        // Intentar conectar con retries optimizados
-        if (!silent) console.log(`[Bluetooth] Starting connection to ${targetAddress}...`);
-        for (let i = 0; i < CONNECTION_RETRIES; i++) {
-            const success = await attemptNativeConnection(targetAddress, i + 1, silent);
-            if (success) {
-                await sleep(200); // Reduced stabilization delay
-                return true;
-            }
-            if (i < CONNECTION_RETRIES - 1) {
-                // Faster retries: 500ms, 1000ms, 1500ms
-                const delay = RETRY_DELAY * (i + 1);
-                if (!silent) console.log(`[Bluetooth] Waiting ${delay}ms before retry...`);
-                await sleep(delay);
-            }
-        }
-        return false;
-        } catch (err) {
-            if (!silent) console.warn("[Bluetooth] Exception in connectToPrinter:", err);
+            printerCharacteristic = characteristics[0];
+            connectedDevice = device;
+            isNativeConnection = false;
+            return true;
+        } catch (e) {
             return false;
         }
-    }
+    };
 
-    // B. Fallback Web Bluetooth (si no hay plugin)
-    if (!('bluetooth' in navigator)) return false;
-
-    try {
-        const optionalServices = [
-            '000018f0-0000-1000-8000-00805f9b34fb',
-            'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-            '49535343-fe7d-4ae5-8fa9-9fafd205e455'
-        ];
-        // @ts-ignore
-        const device = await navigator.bluetooth.requestDevice({
-            acceptAllDevices: true,
-            optionalServices: optionalServices
-        });
-        const server = await device.gatt.connect();
-        
-        let service;
-        let characteristics = [];
-        for (const uuid of optionalServices) {
-            try {
-                service = await server.getPrimaryService(uuid);
-                characteristics = await service.getCharacteristics();
-                if (characteristics.length > 0) break;
-            } catch (e) {
-                // Ignore and try next service
-            }
-        }
-        
-        if (characteristics.length === 0) {
-            return false;
-        }
-
-        printerCharacteristic = characteristics[0];
-        connectedDevice = device;
-        isNativeConnection = false;
-        return true;
-    } catch (e) {
-        return false;
-    }
+    activeConnectPromise = run().finally(() => {
+        activeConnectPromise = null;
+    });
+    return activeConnectPromise;
 };
 
 
@@ -278,6 +357,12 @@ const drainPrintQueue = async (): Promise<void> => {
 
 // 5. Función de Impresión Robusta con Chunking Rápido
 export const printText = async (rawText: string, retryCount = 0): Promise<boolean> => {
+    const savedAddress = localStorage.getItem(PRINTER_STORAGE_KEY);
+    // Guardia rápida: si no hay impresora guardada ni Web Bluetooth conectado, no tocar sockets nativos
+    if (!savedAddress && !(connectedDevice && connectedDevice.gatt?.connected)) {
+        return false;
+    }
+
     if (isCurrentlyPrinting && retryCount === 0) {
         console.warn("[Bluetooth] Impresora ocupada. Encolando ticket para imprimir secuencialmente.");
         queuePrintJob(rawText);
@@ -287,11 +372,11 @@ export const printText = async (rawText: string, retryCount = 0): Promise<boolea
     isCurrentlyPrinting = true;
     const bs = getBluetoothSerial();
 
-    // Asegurar conexión antes de imprimir (sin forzar desconexión inicial)
+    // Asegurar conexión antes de imprimir (1 intento rápido al cobrar; si falla se encola para el keeper)
     const connected = await isPrinterConnected();
     if (!connected) {
         console.log("Printer not connected. Attempting fast connection...");
-        const reconnected = await connectToPrinter(undefined, false);
+        const reconnected = await connectToPrinter(undefined, false, true, 1);
         if (!reconnected) {
             // Encolar el trabajo para cuando la impresora se encienda
             if (retryCount === 0) {
@@ -378,9 +463,10 @@ export const printText = async (rawText: string, retryCount = 0): Promise<boolea
         return true;
     } catch (e) {
         console.warn("[Bluetooth] Print failed. Attempting recovery...", e);
-        if (retryCount < 1) { // Solo 1 reintento de reconexión forzada
-            const reconnected = await connectToPrinter(undefined, true);
+        if (retryCount < 1) { // Solo 1 reintento de reconexión rápida
+            const reconnected = await connectToPrinter(undefined, true, true, 1);
             if (reconnected) {
+                isCurrentlyPrinting = false;
                 return printText(rawText, retryCount + 1);
             }
         }
@@ -401,12 +487,20 @@ export const isPrintingNow = () => isCurrentlyPrinting;
 export const isPrinterConnected = async (): Promise<boolean> => {
     try {
         const bs = getBluetoothSerial();
-        if (isNativeConnection && bs) {
-            return new Promise((resolve) => {
-                bs.isConnected(() => resolve(true), () => resolve(false));
-            });
+        if (bs) {
+            return await withTimeout(
+                new Promise<boolean>((resolve) => {
+                    try {
+                        bs.isConnected(() => resolve(true), () => resolve(false));
+                    } catch {
+                        resolve(false);
+                    }
+                }),
+                1500,
+                false
+            );
         }
-        return !!(connectedDevice && connectedDevice.gatt.connected);
+        return !!(connectedDevice && connectedDevice.gatt?.connected);
     } catch (e) {
         console.warn("Error in isPrinterConnected:", e);
         return false;
@@ -481,7 +575,7 @@ export const startConnectionKeeper = () => {
             const connected = await isPrinterConnected();
             if (!connected) {
                 console.log("[Bluetooth Keeper] Lost connection. Attempting silent reconnect...");
-                const wasReconnected = await connectToPrinter(currentSavedAddress, false, true);
+                const wasReconnected = await connectToPrinter(currentSavedAddress, false, true, 1);
                 if (wasReconnected && pendingPrintQueue.length > 0) {
                     console.log('[Bluetooth Keeper] Reconectado. Procesando cola de tickets pendientes...');
                     setTimeout(drainPrintQueue, 1000);
@@ -500,7 +594,7 @@ export const startConnectionKeeper = () => {
                             () => { /* Ping OK */ },
                             () => {
                                 console.log("[Bluetooth Keeper] Ping failed, socket dead. Reconnecting...");
-                                connectToPrinter(currentSavedAddress, true, true);
+                                connectToPrinter(currentSavedAddress, true, true, 1);
                             }
                         );
                     }
