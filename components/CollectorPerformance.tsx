@@ -3,7 +3,6 @@ import React, { useMemo } from 'react';
 import { AppState, Role, CollectionLogType, PaymentStatus, LoanStatus, CollectionLog } from '../types';
 import { formatCurrency, calculateMonthlyStats, calculateTotalPaidFromLogs, getDaysOverdue, generateAmortizationTable, isHoliday } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
-import { jsPDF } from 'jspdf';
 import { saveAndOpenPDF } from '../utils/pdfHelper';
 import CollectorComparisons from './CollectorComparisons';
 
@@ -26,74 +25,125 @@ const CollectorPerformance: React.FC<CollectorPerformanceProps> = ({ state }) =>
   const currentMonth = new Date().getMonth();
   const currentYear = new Date().getFullYear();
 
-  const getMonthlyStats = (collectorId: string) => {
-    // 1. Préstamos activos asignados a este cobrador
-    const assignedLoans = (Array.isArray(state.loans) ? state.loans : []).filter(l => {
-      const cId = (l as any).collectorId || (l as any).collector_id;
+  // Pre-indexación O(N + M) en una sola pasada para evitar O(Cobradores × Préstamos × Cobros)
+  const statsByCollector = useMemo(() => {
+    const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+    const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
+
+    const loansById = new Map<string, any>();
+    const logsByLoanId = new Map<string, CollectionLog[]>();
+    const activeLoansByCollector = new Map<string, any[]>();
+    const monthlyLogsByCollector = new Map<string, CollectionLog[]>();
+    const clientsById = new Map<string, any>();
+
+    for (let i = 0; i < clientsSafe.length; i++) {
+      clientsById.set(clientsSafe[i].id, clientsSafe[i]);
+    }
+
+    for (let i = 0; i < loansSafe.length; i++) {
+      const l = loansSafe[i];
+      loansById.set(l.id, l);
+    }
+
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log || log.deletedAt || (log as any).deleted_at) continue;
+      const lId = log.loanId || (log as any).loan_id;
+      if (lId) {
+        let arr = logsByLoanId.get(lId);
+        if (!arr) {
+          arr = [];
+          logsByLoanId.set(lId, arr);
+        }
+        arr.push(log);
+
+        const logDate = new Date(log.date);
+        if (logDate.getMonth() === currentMonth && logDate.getFullYear() === currentYear) {
+          const loan = loansById.get(lId);
+          const cId = loan ? ((loan as any).collectorId || (loan as any).collector_id) : undefined;
+          if (cId) {
+            let mArr = monthlyLogsByCollector.get(cId);
+            if (!mArr) {
+              mArr = [];
+              monthlyLogsByCollector.set(cId, mArr);
+            }
+            mArr.push(log);
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < loansSafe.length; i++) {
+      const l = loansSafe[i];
       const status = (l as any).status;
-      const isActiveStatus = (status === LoanStatus.ACTIVE || status === 'Activo');
-      
-      if (!isActiveStatus) return false;
-      
-      const totalPaid = calculateTotalPaidFromLogs(l, state.collectionLogs);
+      if (status !== LoanStatus.ACTIVE && status !== 'Activo') continue;
+      const cId = (l as any).collectorId || (l as any).collector_id;
+      if (!cId) continue;
+      const totalPaid = calculateTotalPaidFromLogs(l, logsSafe, logsByLoanId.get(l.id) || []);
       const isFullyPaid = Math.max(0, l.totalAmount - totalPaid) <= 0.01;
-      
-      return cId === collectorId && !isFullyPaid;
+      if (!isFullyPaid) {
+        let arr = activeLoansByCollector.get(cId);
+        if (!arr) {
+          arr = [];
+          activeLoansByCollector.set(cId, arr);
+        }
+        arr.push(l);
+      }
+    }
+
+    const result = new Map<string, any>();
+
+    collectors.forEach(collector => {
+      const collectorId = collector.id;
+      const assignedLoans = activeLoansByCollector.get(collectorId) || [];
+      const assignedClientIds = new Set<string>();
+      for (let i = 0; i < assignedLoans.length; i++) {
+        const clientId = (assignedLoans[i] as any).clientId || (assignedLoans[i] as any).client_id;
+        if (clientId) assignedClientIds.add(clientId);
+      }
+      const totalActiveClients = assignedClientIds.size;
+
+      const monthlyLogs = monthlyLogsByCollector.get(collectorId) || [];
+      const visitedClientIds = new Set<string>();
+      for (let i = 0; i < monthlyLogs.length; i++) {
+        const cid = monthlyLogs[i].clientId || (monthlyLogs[i] as any).client_id;
+        if (cid) visitedClientIds.add(cid);
+      }
+
+      let clientsVisitedCount = 0;
+      const missedClients: any[] = [];
+      assignedClientIds.forEach(id => {
+        if (visitedClientIds.has(id)) {
+          clientsVisitedCount++;
+        } else {
+          const cObj = clientsById.get(id);
+          if (cObj) missedClients.push(cObj);
+        }
+      });
+
+      const monthlyStats = calculateMonthlyStats(loansSafe, logsSafe, currentMonth, currentYear, collectorId);
+      const coverage = totalActiveClients > 0 ? (clientsVisitedCount / totalActiveClients) * 100 : 0;
+      const allVisited = totalActiveClients > 0 && clientsVisitedCount >= totalActiveClients;
+
+      result.set(collectorId, {
+        collectedThisMonth: monthlyStats.collectedThisMonth,
+        monthlyGoal: monthlyStats.monthlyGoal,
+        moneyNotCollected: monthlyStats.remainingBalance,
+        totalActiveClients,
+        clientsVisited: clientsVisitedCount,
+        missedClients,
+        monthlyLogs,
+        coverage,
+        allVisited
+      });
     });
 
-    const assignedClientIds = new Set((Array.isArray(assignedLoans) ? assignedLoans : []).map(l => (l as any).clientId || (l as any).client_id));
-    const totalActiveClients = assignedClientIds.size;
+    return result;
+  }, [collectors, state.loans, state.collectionLogs, state.clients, currentMonth, currentYear]);
 
-    // 2. Logs de gestión de este mes (Suma acumulada)
-    const monthlyLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => {
-      const logDate = new Date(log.date);
-      const loan = (Array.isArray(state.loans) ? state.loans : []).find(l => l.id === log.loanId);
-      const cId = (loan as any)?.collectorId || (loan as any)?.collector_id;
-      const isCollector = cId === collectorId;
-      return isCollector &&
-        logDate.getMonth() === currentMonth &&
-        logDate.getFullYear() === currentYear &&
-        !log.deletedAt;
-    });
-
-    // 3. Clientes visitados vs No visitados
-    const visitedClientIds = new Set((Array.isArray(monthlyLogs) ? monthlyLogs : []).map(log => log.clientId));
-    const clientsVisited = Array.from(visitedClientIds).filter(id => assignedClientIds.has(id as string));
-    const missedClientIds = Array.from(assignedClientIds).filter(id => !visitedClientIds.has(id));
-
-    const monthlyStats = calculateMonthlyStats(state.loans, state.collectionLogs, currentMonth, currentYear, collectorId);
-    const collectedThisMonth = monthlyStats.collectedThisMonth;
-    const monthlyGoal = monthlyStats.monthlyGoal;
-    const moneyNotCollected = monthlyStats.remainingBalance;
-
-    const filteredLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => {
-      const logDate = new Date(log.date);
-      const loan = (Array.isArray(state.loans) ? state.loans : []).find(l => l.id === log.loanId);
-      const cId = (loan as any)?.collectorId || (loan as any)?.collector_id;
-      const isCollector = cId === collectorId;
-      return isCollector &&
-        logDate.getMonth() === currentMonth &&
-        logDate.getFullYear() === currentYear &&
-        !log.deletedAt;
-    });
-
-    const coverage = totalActiveClients > 0 ? (clientsVisited.length / totalActiveClients) * 100 : 0;
-    const allVisited = totalActiveClients > 0 && clientsVisited.length >= totalActiveClients;
-
-    return {
-      collectedThisMonth,
-      monthlyGoal,
-      moneyNotCollected,
-      totalActiveClients,
-      clientsVisited: clientsVisited.length,
-      missedClients: (Array.isArray(state.clients) ? state.clients : []).filter(c => missedClientIds.includes(c.id)),
-      monthlyLogs,
-      coverage,
-      allVisited
-    };
-  };
-
-  const handleExportDetailedPDF = (collector: any, stats: any) => {
+  const handleExportDetailedPDF = async (collector: any, stats: any) => {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF();
     const dateStr = new Date().toLocaleDateString(state.settings.language || 'es', { day: '2-digit', month: 'long', year: 'numeric' });
 
@@ -439,7 +489,17 @@ const CollectorPerformance: React.FC<CollectorPerformanceProps> = ({ state }) =>
           </div>
         ) : (
           (Array.isArray(collectors) ? collectors : []).map(collector => {
-            const stats = getMonthlyStats(collector.id);
+            const stats = statsByCollector.get(collector.id) || {
+              collectedThisMonth: 0,
+              monthlyGoal: 0,
+              moneyNotCollected: 0,
+              totalActiveClients: 0,
+              clientsVisited: 0,
+              missedClients: [],
+              monthlyLogs: [],
+              coverage: 0,
+              allVisited: false
+            };
 
             return (
               <div key={collector.id} className="bg-white rounded-md border border-slate-100 shadow-sm overflow-hidden hover:shadow-xl hover:border-blue-100 transition-all duration-300 group">

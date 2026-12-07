@@ -98,18 +98,40 @@ const Expenses: React.FC<ExpensesProps> = ({ state, addExpense, removeExpense, u
   // 4. Caja Actual (Efectivo disponible)
   const currentCashInHand = state.initialCapital + collectedCash - lentCash - totalOperatingExpenses;
 
-  // 5. Créditos Otorgados (Conteo y Utilidad Total Proyectada)
+  // 5. Créditos Otorgados (Conteo y Utilidad Total Proyectada) — memoizado
   const totalLoansCount = (Array.isArray(state.loans) ? state.loans : []).length;
-  const projectedTotalProfit = (Array.isArray(state.loans) ? state.loans : []).reduce((acc, l) => acc + (l.totalAmount - l.principal), 0);
+  const projectedTotalProfit = useMemo(() => {
+    return (Array.isArray(state.loans) ? state.loans : []).reduce((acc, l) => acc + (l.totalAmount - l.principal), 0);
+  }, [state.loans]);
 
-  // 6. Mora Crítica (Saldos de créditos con > 40 días de atraso)
+  // 6. Mora Crítica (Saldos de créditos con > 40 días de atraso) — O(N + M) con logs pre-indexados
   const criticalMoraBalance = useMemo(() => {
-    return (Array.isArray(state.loans) ? state.loans : [])
-      .filter((l: any) => l.status !== LoanStatus.PAID && getDaysOverdue(l, state.settings) > 40)
-      .reduce((acc: number, loan: any) => {
-        const paid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
-        return acc + (loan.totalAmount - paid);
-      }, 0);
+    const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+    const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    const logsByLoanId = new Map<string, CollectionLog[]>();
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log || log.deletedAt) continue;
+      const lId = log.loanId || (log as any).loan_id;
+      if (!lId) continue;
+      let arr = logsByLoanId.get(lId);
+      if (!arr) {
+        arr = [];
+        logsByLoanId.set(lId, arr);
+      }
+      arr.push(log);
+    }
+
+    let total = 0;
+    for (let i = 0; i < loansSafe.length; i++) {
+      const loan: any = loansSafe[i];
+      if (loan.status === LoanStatus.PAID) continue;
+      const paid = calculateTotalPaidFromLogs(loan, logsSafe, logsByLoanId.get(loan.id) || []);
+      if (getDaysOverdue(loan, state.settings, paid) > 40) {
+        total += Math.max(0, loan.totalAmount - paid);
+      }
+    }
+    return total;
   }, [state.loans, state.collectionLogs, state.settings]);
 
   // 6.5 Gastos de Mantenimiento / Gomería del Mes Actual
@@ -135,9 +157,18 @@ const Expenses: React.FC<ExpensesProps> = ({ state, addExpense, removeExpense, u
     const now = new Date();
     const country = state.settings.country || 'CO';
 
-    // 1. Pre-indexar TODAS las cuotas para acceso O(1)
+    // 1. Pre-indexar TODAS las cuotas y aperturas por fecha para acceso O(1) (evita 90 x N préstamos)
     const dueByDate: Record<string, number> = {};
+    const loansByCreatedDate: Record<string, { count: number; renewals: number }> = {};
     (Array.isArray(state.loans) ? state.loans : []).forEach(loan => {
+      if (loan.createdAt) {
+        const createdIso = getLocalDateStringForCountry(state.settings.country, new Date(loan.createdAt));
+        if (!loansByCreatedDate[createdIso]) {
+          loansByCreatedDate[createdIso] = { count: 0, renewals: 0 };
+        }
+        loansByCreatedDate[createdIso].count++;
+        if (loan.isRenewal) loansByCreatedDate[createdIso].renewals++;
+      }
       (Array.isArray(loan.installments) ? loan.installments : []).forEach(inst => {
         const dStr = inst.dueDate.split('T')[0];
         dueByDate[dStr] = (dueByDate[dStr] || 0) + (Number(inst.amount) || 0);
@@ -185,13 +216,10 @@ const Expenses: React.FC<ExpensesProps> = ({ state, addExpense, removeExpense, u
       // Mora = Lo que faltó cobrar para llegar al 100% de ese día
       const mora = Math.max(0, expected - collected);
 
-      // Métricas de Volumen (Aperturas de ese día)
-      const dayLoans = (Array.isArray(state.loans) ? state.loans : []).filter((l: Loan) => {
-        const lDate = new Date(l.createdAt);
-        return getLocalDateStringForCountry(state.settings.country, lDate) === dayIso;
-      });
-      const count = dayLoans.length;
-      const renewals = dayLoans.filter((l: Loan) => l.isRenewal).length;
+      // Métricas de Volumen (Aperturas de ese día en O(1))
+      const dayVol = loansByCreatedDate[dayIso];
+      const count = dayVol ? dayVol.count : 0;
+      const renewals = dayVol ? dayVol.renewals : 0;
       const nuevos = count - renewals;
 
       const label = d.getDate() === 1 || i === 179 ? d.toLocaleString(state.settings.language || 'es', { month: 'short' }).toUpperCase().replace('.', '') : '';

@@ -13,28 +13,77 @@ const CollectorComparisons: React.FC<CollectorComparisonsProps> = ({ state }) =>
 
   const data = useMemo(() => {
     const collectors = (Array.isArray(state.users) ? state.users : []).filter(u => u.role === Role.COLLECTOR);
-    
-    // Optimizaciones de cálculo (una sola pasada)
+    const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+    const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
+
+    // Pre-indexación O(N + M) de préstamos por ID y por cliente (elimina state.loans.find/filter en bucles)
+    const loansById = new Map<string, any>();
+    const activeLoansByClientId = new Map<string, any[]>();
+    const allLoansByClientId = new Map<string, any[]>();
+    const historicCollectorsByClientId = new Map<string, Set<string>>();
+
+    for (let i = 0; i < loansSafe.length; i++) {
+      const l = loansSafe[i];
+      loansById.set(l.id, l);
+      const cId = l.clientId || (l as any).client_id;
+      if (!cId) continue;
+
+      let allArr = allLoansByClientId.get(cId);
+      if (!allArr) {
+        allArr = [];
+        allLoansByClientId.set(cId, allArr);
+      }
+      allArr.push(l);
+
+      if (l.status === LoanStatus.ACTIVE || l.status === LoanStatus.DEFAULT) {
+        let actArr = activeLoansByClientId.get(cId);
+        if (!actArr) {
+          actArr = [];
+          activeLoansByClientId.set(cId, actArr);
+        }
+        actArr.push(l);
+      }
+
+      const colLower = (l.collectorId || (l as any).collector_id)?.toLowerCase();
+      if (colLower) {
+        let set = historicCollectorsByClientId.get(cId);
+        if (!set) {
+          set = new Set();
+          historicCollectorsByClientId.set(cId, set);
+        }
+        set.add(colLower);
+      }
+    }
+
+    // Optimizaciones de cálculo (una sola pasada sobre collectionLogs)
     const logsByLoanId = new Map<string, number>();
     const monthLogsByCollector = new Map<string, number>();
     const lastVisitMap = new Map<string, number>();
 
-    state.collectionLogs.forEach(log => {
-      if (log.deletedAt) return;
-      
-      const logDate = new Date(log.date || log.createdAt);
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log || log.deletedAt) continue;
+
+      const logDate = new Date(log.date || (log as any).createdAt);
       const isPayment = (log.type === CollectionLogType.PAYMENT || String(log.type).toUpperCase() === 'PAGO') && !log.isOpening && !(log as any).is_opening;
-      
-      // Para pagos totales
+
       if (isPayment) {
-        const loanId = log.loanId || log.loan_id;
+        const loanId = log.loanId || (log as any).loan_id;
         if (loanId) {
           const amt = typeof log.amount === 'number' ? log.amount : (parseFloat(String(log.amount).replace(/[^\d.-]/g, '')) || 0);
           logsByLoanId.set(loanId, (logsByLoanId.get(loanId) || 0) + amt);
+
+          if (logDate.getMonth() === currentMonth && logDate.getFullYear() === currentYear) {
+            const loan = loansById.get(loanId);
+            const colId = loan ? (loan.collectorId || (loan as any).collector_id) : undefined;
+            if (colId) {
+              monthLogsByCollector.set(colId, (monthLogsByCollector.get(colId) || 0) + amt);
+            }
+          }
         }
       }
 
-      // Para última visita
       const cId = log.clientId || (log as any).client_id;
       if (cId) {
         const time = logDate.getTime();
@@ -43,36 +92,18 @@ const CollectorComparisons: React.FC<CollectorComparisonsProps> = ({ state }) =>
           lastVisitMap.set(cId, time);
         }
       }
-    });
+    }
 
-    // Calcular recaudación mensual
-    state.collectionLogs.forEach(log => {
-      if (log.deletedAt) return;
-      const logDate = new Date(log.date || log.createdAt);
-      if (logDate.getMonth() === currentMonth && logDate.getFullYear() === currentYear) {
-        const loan = state.loans.find(l => l.id === log.loanId);
-        if (loan) {
-          const cId = (loan.collectorId || (loan as any).collector_id);
-          if (cId) {
-            const isPayment = (log.type === CollectionLogType.PAYMENT || String(log.type).toUpperCase() === 'PAGO') && !log.isOpening && !(log as any).is_opening;
-            if (isPayment) {
-              const amt = typeof log.amount === 'number' ? log.amount : (parseFloat(String(log.amount).replace(/[^\d.-]/g, '')) || 0);
-              monthLogsByCollector.set(cId, (monthLogsByCollector.get(cId) || 0) + amt);
-            }
-          }
-        }
-      }
-    });
+    const validClients = clientsSafe.filter(c => !c.isHidden && !c.deletedAt);
 
     const results = collectors.map(collector => {
       const uidLower = collector.id.toLowerCase();
-      // Para coincidir con el Dashboard, agrupamos por CLIENTE, no por PRÉSTAMO individual
-      const validClients = state.clients.filter(c => !c.isHidden && !c.deletedAt);
       const validClientsForCollector = validClients.filter(c => {
         const addedByLower = (c.addedBy || (c as any).added_by || '').toLowerCase();
-        const activeLoan = state.loans.find(l => (l.clientId || (l as any).client_id) === c.id && (l.status === LoanStatus.ACTIVE || l.status === LoanStatus.DEFAULT));
-        const anyHistoricLoan = state.loans.find(l => (l.clientId || (l as any).client_id) === c.id && (l.collectorId || (l as any).collector_id)?.toLowerCase() === uidLower);
-        return addedByLower === uidLower || (activeLoan?.collectorId || (activeLoan as any)?.collector_id)?.toLowerCase() === uidLower || !!anyHistoricLoan;
+        if (addedByLower === uidLower) return true;
+        const activeList = activeLoansByClientId.get(c.id);
+        if (activeList && activeList.some(l => (l.collectorId || (l as any).collector_id)?.toLowerCase() === uidLower)) return true;
+        return !!historicCollectorsByClientId.get(c.id)?.has(uidLower);
       });
 
       let sanos = 0;
@@ -95,7 +126,7 @@ const CollectorComparisons: React.FC<CollectorComparisonsProps> = ({ state }) =>
       let cancelledCapitalCount = 0;
 
       validClientsForCollector.forEach(c => {
-        const clientLoans = state.loans.filter(l => (l.clientId || (l as any).client_id) === c.id && (l.status === LoanStatus.ACTIVE || l.status === LoanStatus.DEFAULT));
+        const clientLoans = activeLoansByClientId.get(c.id) || [];
         
         let clientActiveBalance = 0;
         let maxDaysOverdue = 0;
@@ -152,7 +183,7 @@ const CollectorComparisons: React.FC<CollectorComparisonsProps> = ({ state }) =>
           // Cliente totalmente Cancelado
           cancelledCapitalCount++;
           
-          const allClientLoans = state.loans.filter(l => (l.clientId || (l as any).client_id) === c.id);
+          const allClientLoans = allLoansByClientId.get(c.id) || [];
           allClientLoans.forEach(loan => {
             const paid = logsByLoanId.get(loan.id) || 0;
             const balance = Math.max(0, loan.totalAmount - paid);

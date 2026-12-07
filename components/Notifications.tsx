@@ -1,7 +1,7 @@
 
-import React, { useMemo, useEffect } from 'react';
-import { AppState, PaymentStatus, LoanStatus } from '../types';
-import { formatCurrency, formatDate, generateNoPaymentReceiptText, ReceiptData, getDaysOverdue } from '../utils/helpers';
+import React, { useMemo } from 'react';
+import { AppState, PaymentStatus, LoanStatus, Role, CollectionLog } from '../types';
+import { formatCurrency, getDaysOverdue, calculateTotalPaidFromLogs, normalizePhone } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
 
 interface NotificationsProps {
@@ -17,14 +17,81 @@ const Notifications: React.FC<NotificationsProps> = ({ state }) => {
     const pendingAlerts: any[] = [];
     const processedClients = new Set<string>();
 
-    (Array.isArray(state.loans) ? state.loans : []).filter(l => l.status === LoanStatus.ACTIVE && !l.deletedAt).forEach(loan => {
-      const client = (Array.isArray(state.clients) ? state.clients : []).find(c => c.id === loan.clientId);
-      if (!client || processedClients.has(client.id) || client.deletedAt || client.isHidden) return;
-      
-      const mDays = getDaysOverdue(loan, state.settings);
+    const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+    const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
+    const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    const usersSafe = Array.isArray(state.users) ? state.users : [];
+    const deletedItemsSafe = Array.isArray(state.deletedItems) ? state.deletedItems : [];
+
+    // IDs marcados como eliminados en la papelera de sincronización (deleted_items)
+    const deletedClientIds = new Set<string>();
+    const deletedLoanIds = new Set<string>();
+    for (let i = 0; i < deletedItemsSafe.length; i++) {
+      const d = deletedItemsSafe[i];
+      if (!d) continue;
+      if (d.tableName === 'clients' && d.recordId) deletedClientIds.add(d.recordId);
+      if (d.tableName === 'loans' && d.recordId) deletedLoanIds.add(d.recordId);
+    }
+
+    // Construir mapa de clientes válidos de MI CARTERA (misma regla que Cartera General en Clients.tsx)
+    const validCollectors = usersSafe.filter(
+      u => u && u.role === Role.COLLECTOR && !u.deletedAt && !(u as any).deleted_at
+    );
+    const validCollectorIds = validCollectors.map(col => col.id.toLowerCase());
+    const currentUserId = state.currentUser?.id?.toLowerCase() || '';
+    const branchId = ((state.currentUser as any)?.branchId || (state.currentUser as any)?.branch_id || '').toLowerCase();
+    const validOwnerIds = new Set<string>([...validCollectorIds, currentUserId, branchId].filter(Boolean));
+
+    const clientsById = new Map<string, any>();
+    for (let i = 0; i < clientsSafe.length; i++) {
+      const c = clientsSafe[i];
+      if (!c) continue;
+      if (c.deletedAt || (c as any).deleted_at || c.isHidden || (c as any).is_hidden || deletedClientIds.has(c.id)) {
+        continue;
+      }
+      clientsById.set(c.id, c);
+    }
+
+    // Pre-indexar cobros por préstamo para cálculo O(1) del saldo real
+    const logsByLoanId = new Map<string, CollectionLog[]>();
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log || log.deletedAt || (log as any).deleted_at) continue;
+      const lId = log.loanId || (log as any).loan_id;
+      if (!lId) continue;
+      let arr = logsByLoanId.get(lId);
+      if (!arr) {
+        arr = [];
+        logsByLoanId.set(lId, arr);
+      }
+      arr.push(log);
+    }
+
+    for (let i = 0; i < loansSafe.length; i++) {
+      const loan = loansSafe[i];
+      if (!loan || loan.deletedAt || (loan as any).deleted_at || deletedLoanIds.has(loan.id)) continue;
+      if (loan.status !== LoanStatus.ACTIVE && (loan.status as any) !== 'Activo') continue;
+
+      const cId = loan.clientId || (loan as any).client_id;
+      const client = clientsById.get(cId);
+      if (!client || processedClients.has(client.id)) continue;
+
+      // Verificar que el cliente/crédito pertenezca a la cartera activa del usuario/sucursal
+      const addedByLower = (client.addedBy || (client as any).added_by || '').toLowerCase();
+      const loanColLower = (loan.collectorId || (loan as any).collector_id || '').toLowerCase();
+      if (validOwnerIds.size > 0 && !validOwnerIds.has(addedByLower) && !validOwnerIds.has(loanColLower)) {
+        continue;
+      }
+
+      // Verificar saldo real con logs (excluir créditos ya liquidados)
+      const totalPaid = calculateTotalPaidFromLogs(loan, logsSafe, logsByLoanId.get(loan.id) || []);
+      const remainingBalance = Math.max(0, (loan.totalAmount || 0) - totalPaid);
+      if (remainingBalance <= 0.01) continue;
+
+      const mDays = getDaysOverdue(loan, state.settings, totalPaid);
 
       const pendingInst = (Array.isArray(loan.installments) ? loan.installments : []).find(inst => {
-        const dueDate = new Date(inst.dueDate + 'T00:00:00');
+        const dueDate = new Date(inst.dueDate.split('T')[0] + 'T00:00:00');
         dueDate.setHours(0, 0, 0, 0);
         return inst.status !== PaymentStatus.PAID && (dueDate <= today || mDays > 0);
       });
@@ -37,37 +104,18 @@ const Notifications: React.FC<NotificationsProps> = ({ state }) => {
           loan,
           installment: pendingInst,
           isOverdue: mDays > 0,
-          daysDiff: mDays
+          daysDiff: mDays,
+          remainingBalance
         });
       }
-    });
+    }
+
     return pendingAlerts.sort((a, b) => (b.isOverdue ? 1 : 0) - (a.isOverdue ? 1 : 0));
-  }, [state.loans, state.clients]);
+  }, [state.loans, state.clients, state.collectionLogs, state.users, state.deletedItems, state.currentUser, state.settings]);
 
   const sendOverdueSupport = (alert: any) => {
-    const { client, loan, installment, daysDiff } = alert;
-    const cleanPhone = (client.phone || '').replace(/\D/g, '');
-    const phoneWithCode = cleanPhone.length === 10 ? `57${cleanPhone}` : cleanPhone;
-
-    const installments = Array.isArray(loan.installments) ? loan.installments : [];
-    const lastInst = installments[installments.length - 1];
-    const paidBefore = installments.reduce((acc: number, inst: any) => acc + (inst.paidAmount || 0), 0);
-    const paidCount = installments.filter((i: any) => i.status === PaymentStatus.PAID).length;
-
-    const data: ReceiptData = {
-      clientName: client.name,
-      amountPaid: 0,
-      previousBalance: loan.totalAmount - paidBefore,
-      loanId: loan.id,
-      startDate: loan.createdAt,
-      expiryDate: lastInst ? lastInst.dueDate : loan.createdAt,
-      daysOverdue: daysDiff,
-      remainingBalance: loan.totalAmount - paidBefore,
-      paidInstallments: paidCount,
-      totalInstallments: loan.totalInstallments
-    };
-
-    const remainingBalance = loan.totalAmount - paidBefore;
+    const { client, daysDiff, remainingBalance } = alert;
+    const phoneWithCode = normalizePhone(client.phone || '', state.settings.country);
     const msg = `Hola ${client.name}, te informamos que hoy no se registró tu pago. Tu saldo pendiente es de ${formatCurrency(remainingBalance, state.settings)} y cuentas con ${daysDiff} días de atraso. Por favor, ponte al día para evitar inconvenientes gracias`;
     window.open(`https://wa.me/${phoneWithCode}?text=${encodeURIComponent(msg)}`, '_blank');
   };
