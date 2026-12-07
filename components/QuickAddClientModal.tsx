@@ -229,7 +229,7 @@ const QuickAddClientModal: React.FC<QuickAddClientModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-4 md:p-5 space-y-4 overflow-y-auto flex-1 bg-slate-50">
-          {isPowerUser && (
+          {isPowerUser && collectors.length > 0 && (
             <div className="bg-white p-3.5 rounded-xl border border-orange-200 shadow-sm">
               <label className="block text-[10px] font-black text-orange-600 uppercase tracking-widest mb-1.5">
                 <i className="fa-solid fa-user-tie mr-1.5"></i>Asignar Cobrador
@@ -239,9 +239,6 @@ const QuickAddClientModal: React.FC<QuickAddClientModalProps> = ({
                 onChange={(e) => setAssignedCollectorId(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-xs font-black text-slate-800 uppercase outline-none focus:ring-2 focus:ring-orange-500"
               >
-                {collectors.length === 0 && (
-                  <option value={state.currentUser?.id || ''}>Sin cobradores (Admin)</option>
-                )}
                 {collectors.map(col => (
                   <option key={col.id} value={col.id}>
                     {col.name}
