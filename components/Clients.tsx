@@ -754,6 +754,16 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
     return map;
   }, [state.collectionLogs]);
 
+  const usersByIdMap = useMemo(() => {
+    const map = new Map<string, User>();
+    const allUsers = Array.isArray(state.users) ? state.users : [];
+    for (let i = 0; i < allUsers.length; i++) {
+      const u = allUsers[i];
+      if (u && u.id) map.set(u.id, u);
+    }
+    return map;
+  }, [state.users]);
+
   const loansByClientIdMap = useMemo(() => {
     const map = new Map<string, any[]>();
     const allLoans = Array.isArray(state.loans) ? state.loans : [];
@@ -1189,88 +1199,110 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
     });
   }, [state.clients, state.loans, viewMode, selectedCollector, debouncedSearch, clientMetricsMap]);
 
-  // VISTA: CRÉDITOS FINALIZADOS POR FECHA SELECCIONADA (saldo llegó a 0)
+  // VISTA: CRÉDITOS FINALIZADOS POR FECHA SELECCIONADA (saldo llegó a 0) - Optimizado O(N)
   const finalizadosData = useMemo(() => {
     if (viewMode !== 'finalizados') return [];
     const allLoans = Array.isArray(state.loans) ? state.loans : [];
     const allLogs = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
     const allClients = Array.isArray(state.clients) ? state.clients : [];
 
+    const clientById = new Map<string, Client>();
+    for (let i = 0; i < allClients.length; i++) {
+      const c = allClients[i];
+      if (c && c.id) clientById.set(c.id, c);
+    }
+
+    const totalPaidByLoanId = new Map<string, number>();
+    const getPaidFast = (l: any): number => {
+      let cached = totalPaidByLoanId.get(l.id);
+      if (cached !== undefined) return cached;
+      const prefiltered = logsByLoanIdMap.get(String(l.id || l.loan_id || '').trim().toLowerCase()) || [];
+      cached = calculateTotalPaidFromLogs(l, allLogs, prefiltered);
+      totalPaidByLoanId.set(l.id, cached);
+      return cached;
+    };
+
     const s = debouncedSearch.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
+    const collectorLower = selectedCollector !== 'all' ? selectedCollector.toLowerCase() : '';
 
-    return allLoans.filter(loan => {
-      if (loan.status !== LoanStatus.PAID && loan.status !== LoanStatus.ACTIVE && loan.status !== LoanStatus.DEFAULT) return false;
+    const results: { loan: any; client: any; totalPaid: number; totalCredits: number; hasActiveLoan: boolean }[] = [];
 
-      // Filtrar por cobrador (misma lógica completa que las demás vistas)
-      const client = allClients.find(c => c.id === loan.clientId);
-      if (!client || client.deletedAt) return false;
+    for (let i = 0; i < allLoans.length; i++) {
+      const loan = allLoans[i];
+      if (loan.status !== LoanStatus.PAID && loan.status !== LoanStatus.ACTIVE && loan.status !== LoanStatus.DEFAULT) continue;
 
-      // Búsqueda Global (Nombre o Cédula)
+      const client = clientById.get(loan.clientId);
+      if (!client || client.deletedAt) continue;
+
       if (s) {
         const nameNorm = (client.name || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
         const docNorm = (client.documentId || '').toLowerCase().replace(/\s+/g, "");
-        if (!nameNorm.includes(s) && !docNorm.includes(s)) return false;
+        if (!nameNorm.includes(s) && !docNorm.includes(s)) continue;
       }
 
-      if (selectedCollector !== 'all') {
-        const collectorLower = selectedCollector.toLowerCase();
+      const clientLoans = loansByClientIdMap.get(client.id) || [];
+
+      if (collectorLower) {
         const loanCollectorId = (loan.collectorId || (loan as any).collector_id || '').toLowerCase();
         const addedByLower = (client.addedBy || (client as any).added_by || '').toLowerCase();
-        // También buscar en CUALQUIER préstamo histórico del cliente (igual que cartera/nuevos)
-        const anyHistoricMatch = allLoans.some(l =>
-          l.clientId === loan.clientId &&
-          (l.collectorId || (l as any).collector_id || '').toLowerCase() === collectorLower
-        );
-        const matchesCollector = loanCollectorId === collectorLower || addedByLower === collectorLower || anyHistoricMatch;
-        if (!matchesCollector) return false;
+        const anyHistoricMatch = clientLoans.some(l => (l.collectorId || (l as any).collector_id || '').toLowerCase() === collectorLower);
+        if (loanCollectorId !== collectorLower && addedByLower !== collectorLower && !anyHistoricMatch) continue;
       }
 
-      if (finalizadosStatusFilter !== 'ALL') {
-        const hasActiveLoan = allLoans.some(l => {
-          if (l.clientId !== loan.clientId) return false;
-          if (l.status !== LoanStatus.ACTIVE && l.status !== LoanStatus.DEFAULT) return false;
-          const tPaid = calculateTotalPaidFromLogs(l, allLogs);
-          return (l.totalAmount - tPaid) > 1;
-        });
-        if (finalizadosStatusFilter === 'ACTIVE' && !hasActiveLoan) return false;
-        if (finalizadosStatusFilter === 'INACTIVE' && hasActiveLoan) return false;
+      // Verificar que el saldo sea 0 usando logs pre-indexados
+      const totalPaid = getPaidFast(loan);
+      if ((loan.totalAmount - totalPaid) > 1) continue;
+
+      // Obtener el ÚLTIMO pago registrado para este préstamo desde logsByLoanIdMap (O(k))
+      const loanLogs = logsByLoanIdMap.get(String(loan.id || (loan as any).loan_id || '').trim().toLowerCase()) || [];
+      let lastLogDate = '';
+      let lastLogMs = -1;
+      for (let j = 0; j < loanLogs.length; j++) {
+        const l = loanLogs[j];
+        if (!l || l.type !== CollectionLogType.PAYMENT || l.isOpening || l.deletedAt || !l.date) continue;
+        const ms = Date.parse(l.date);
+        if (!isNaN(ms) && ms > lastLogMs) {
+          lastLogMs = ms;
+          lastLogDate = l.date;
+        }
+      }
+      if (!lastLogDate) continue;
+
+      const logDate = lastLogDate.split('T')[0];
+      if (logDate < finalizadosDate || logDate > finalizadosEndDate) continue;
+
+      let hasActiveLoan = false;
+      let totalCredits = 0;
+      for (let j = 0; j < clientLoans.length; j++) {
+        const cl = clientLoans[j];
+        if (cl.status === LoanStatus.PAID) {
+          totalCredits++;
+        } else if (cl.status === LoanStatus.ACTIVE || cl.status === LoanStatus.DEFAULT) {
+          const clPaid = getPaidFast(cl);
+          if ((cl.totalAmount - clPaid) > 1) {
+            hasActiveLoan = true;
+          } else {
+            totalCredits++;
+          }
+        }
       }
 
-      // Verificar que el saldo sea 0
-      const totalPaid = calculateTotalPaidFromLogs(loan, allLogs);
-      if ((loan.totalAmount - totalPaid) > 1) return false;
+      if (finalizadosStatusFilter === 'ACTIVE' && !hasActiveLoan) continue;
+      if (finalizadosStatusFilter === 'INACTIVE' && hasActiveLoan) continue;
 
-      // Obtener el ÚLTIMO pago registrado para este préstamo
-      const allPaymentLogs = allLogs.filter(l =>
-        l.loanId === loan.id &&
-        l.type === CollectionLogType.PAYMENT &&
-        !l.isOpening &&
-        !l.deletedAt
-      );
-      if (allPaymentLogs.length === 0) return false;
+      results.push({ loan, client, totalPaid, totalCredits, hasActiveLoan });
+    }
 
-      // El último pago debe estar dentro del rango seleccionado
-      const lastLog = [...allPaymentLogs].sort((a, b) =>
-        new Date(b.date).getTime() - new Date(a.date).getTime()
-      )[0];
-
-      if (!lastLog || !lastLog.date) return false;
-      const logDate = lastLog.date.split('T')[0];
-      return logDate >= finalizadosDate && logDate <= finalizadosEndDate;
-    }).map(loan => {
-      const client = allClients.find(c => c.id === loan.clientId)!;
-      const totalPaid = calculateTotalPaidFromLogs(loan, allLogs);
-      return { loan, client, totalPaid };
-    }).sort((a, b) => {
-      const q = debouncedSearch.trim();
-      if (q) {
+    const q = debouncedSearch.trim();
+    if (q) {
+      results.sort((a, b) => {
         const sA = getSearchRelevanceScore(q, a.client?.name, a.client?.documentId, a.client?.phone, a.client?.secondaryPhone || (a.client as any)?.secondary_phone);
         const sB = getSearchRelevanceScore(q, b.client?.name, b.client?.documentId, b.client?.phone, b.client?.secondaryPhone || (b.client as any)?.secondary_phone);
-        if (sA !== sB) return sA - sB;
-      }
-      return 0;
-    }) as { loan: any, client: any, totalPaid: number }[];
-  }, [viewMode, state.loans, state.collectionLogs, state.clients, finalizadosDate, finalizadosEndDate, selectedCollector, debouncedSearch, finalizadosStatusFilter]);
+        return sA - sB;
+      });
+    }
+    return results;
+  }, [viewMode, state.loans, state.collectionLogs, state.clients, finalizadosDate, finalizadosEndDate, selectedCollector, debouncedSearch, finalizadosStatusFilter, loansByClientIdMap, logsByLoanIdMap]);
 
   const handleRestoreClient = async (clientId: string) => {
     const client = state.clients.find(c => c.id === clientId);
@@ -3007,12 +3039,10 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                                   )}
                                 </div>
                                 {(() => {
-                                  const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+                                  const loansForClient = loansByClientIdMap.get(client.id) || [];
                                   const collectorId = m.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                                   const isZeroBalance = m.balance <= 1;
-                                  const collectorUser = collectorId
-                                    ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
-                                    : null;
+                                  const collectorUser = collectorId ? (usersByIdMap.get(collectorId) || null) : null;
                                   const typeCode = (client as any).clientTypeCode;
                                   if (!collectorUser && !typeCode) return null;
                                   return (
@@ -3154,12 +3184,10 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                               )}
                             </div>
                             {(() => {
-                              const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+                              const loansForClient = loansByClientIdMap.get(client.id) || [];
                               const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                               const isZeroBalance = (client._metrics.balance || 0) <= 1;
-                              const collectorUser = collectorId
-                                ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
-                                : null;
+                              const collectorUser = collectorId ? (usersByIdMap.get(collectorId) || null) : null;
                               const typeCode = (client as any).clientTypeCode;
                               if (!collectorUser && !typeCode) return null;
                               return (
@@ -3271,12 +3299,10 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                             <div className="flex items-center gap-1.5 mt-0.5">
                             </div>
                             {(() => {
-                              const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === item.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+                              const loansForClient = loansByClientIdMap.get(item.id) || [];
                               const collectorId = item._loan?.collectorId || loansForClient[0]?.collectorId || (item as any).collectorId || item.addedBy || (item as any).added_by;
                               const isZeroBalance = (item._metrics?.balance || 0) <= 1;
-                              const collectorUser = collectorId
-                                ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
-                                : null;
+                              const collectorUser = collectorId ? (usersByIdMap.get(collectorId) || null) : null;
                               const typeCode = (item as any).clientTypeCode;
                               if (!collectorUser && !typeCode) return null;
                               return (
@@ -3404,12 +3430,10 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                               )} */}
                             </div>
                             {(() => {
-                              const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+                              const loansForClient = loansByClientIdMap.get(client.id) || [];
                               const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                               const isZeroBalance = (client._metrics?.balance || 0) <= 1;
-                              const collectorUser = collectorId
-                                ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
-                                : null;
+                              const collectorUser = collectorId ? (usersByIdMap.get(collectorId) || null) : null;
                               const typeCode = (client as any).clientTypeCode;
                               if (!collectorUser && !typeCode) return null;
                               return (
@@ -3542,12 +3566,10 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                               )}
                             </div>
                             {(() => {
-                              const loansForClient = (Array.isArray(state.loans) ? state.loans : []).filter(l => l.clientId === client.id).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+                              const loansForClient = loansByClientIdMap.get(client.id) || [];
                               const collectorId = client._metrics.activeLoan?.collectorId || loansForClient[0]?.collectorId || (client as any).collectorId || client.addedBy || (client as any).added_by;
                               const isZeroBalance = (client._metrics?.balance || 0) <= 1;
-                              const collectorUser = collectorId
-                                ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
-                                : null;
+                              const collectorUser = collectorId ? (usersByIdMap.get(collectorId) || null) : null;
                               const typeCode = (client as any).clientTypeCode;
                               if (!collectorUser && !typeCode) return null;
                               return (
@@ -3633,7 +3655,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                        </tr>
                      </thead>
                      <tbody className="divide-y divide-slate-100">
-                       {finalizadosData.map(({ loan, client }) => {
+                       {finalizadosData.map(({ loan, client, totalCredits, hasActiveLoan }) => {
                          const DIAS = ['DOMINGOS','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADOS'];
                          const startDate = new Date(loan.createdAt.split('T')[0] + 'T00:00:00');
                          const FR_DIAS = ["DIMANCHES","LUNDIS","MARDIS","MERCREDIS","JEUDIS","VENDREDIS","SAMEDIS"];
@@ -3650,22 +3672,6 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                            ? (isFr ? 'BIMENSUEL' : isPt ? 'QUINZENAL' : 'QUINCENAL')
                            : (isFr ? 'MENSUEL' : isPt ? 'MENSAL' : 'MENSUAL');
                          const freqColor = (loan.frequency === Frequency.DAILY || loan.frequency === 'Diaria' as any) ? 'text-amber-600' : loan.frequency === Frequency.DAILY_MF ? 'text-emerald-600' : loan.frequency === Frequency.WEEKLY ? 'text-violet-600' : 'text-blue-600';
-                         const totalCredits = (Array.isArray(state.loans) ? state.loans : []).filter(l => {
-                            if (l.clientId !== client.id) return false;
-                            if (l.status === LoanStatus.PAID) return true;
-                            // También contamos como finalizado si el saldo es 0, aunque siga "Activo" en el sistema
-                            if (l.status === LoanStatus.ACTIVE || l.status === LoanStatus.DEFAULT) {
-                              const tPaid = calculateTotalPaidFromLogs(l, state.collectionLogs);
-                              return (l.totalAmount - tPaid) <= 1;
-                            }
-                            return false;
-                          }).length;
-                         const hasActiveLoan = (Array.isArray(state.loans) ? state.loans : []).some(l => {
-                            if (l.clientId !== client.id) return false;
-                            if (l.status !== LoanStatus.ACTIVE && l.status !== LoanStatus.DEFAULT) return false;
-                            const tPaid = calculateTotalPaidFromLogs(l, state.collectionLogs);
-                            return (l.totalAmount - tPaid) > 1;
-                          });
                          return (
                            <tr key={loan.id} className="hover:bg-slate-50/60 transition-colors text-[11px] font-bold text-slate-700">
                              <td className="px-5 py-4 border-r border-slate-100">
@@ -3673,9 +3679,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                                <p className="text-[8px] text-slate-400 font-black tracking-widest">{client.documentId}</p>
                                {(() => {
                                  const collectorId = loan?.collectorId;
-                                 const collectorUser = collectorId
-                                   ? (Array.isArray(state.users) ? state.users : []).find(u => u.id === collectorId)
-                                   : null;
+                                 const collectorUser = collectorId ? (usersByIdMap.get(collectorId) || null) : null;
                                  const typeCode = (client as any).clientTypeCode;
                                  if (!collectorUser && !typeCode) return null;
                                  return (

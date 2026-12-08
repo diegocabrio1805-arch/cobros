@@ -435,35 +435,95 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
     return bracket ? bracket.payoutPercent / 100 : (sorted[sorted.length - 1]?.payoutPercent / 100 || 0);
   };
 
-  const calculateStatsForCollector = (targetUserIds: string[]) => {
+  // Pre-indexar logs de la semana actual (Lunes a Sábado + Hoy) en 1 sola pasada O(N)
+  const weeklyActivityIndex = useMemo(() => {
     const todayDate = new Date();
+    const todayStr = todayDate.toDateString();
     const dayOfWeek = todayDate.getDay();
     const diffToMonday = todayDate.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
     const monday = new Date(todayDate);
     monday.setDate(diffToMonday);
     monday.setHours(0, 0, 0, 0);
 
+    const days: { date: Date; dateStr: string; name: string }[] = [];
+    const validDaySet = new Set<string>([todayStr]);
+    for (let i = 0; i < 6; i++) {
+      const currentDay = new Date(monday);
+      currentDay.setDate(monday.getDate() + i);
+      if (currentDay > todayDate) continue;
+      const dStr = currentDay.toDateString();
+      validDaySet.add(dStr);
+      days.push({
+        date: currentDay,
+        dateStr: dStr,
+        name: formatLocalDate(currentDay, state.settings.country, { weekday: 'short' }, state.settings.language)
+      });
+    }
+
+    type Bucket = { pago: number; noPago: number; recaudo: number };
+    const byDayAndCol = new Map<string, Bucket>();
+    const byDayAll = new Map<string, Bucket>();
+
+    const bump = (map: Map<string, Bucket>, key: string, isPay: boolean, isNoPay: boolean, amount: number) => {
+      let b = map.get(key);
+      if (!b) {
+        b = { pago: 0, noPago: 0, recaudo: 0 };
+        map.set(key, b);
+      }
+      if (isPay) {
+        b.pago++;
+        b.recaudo += amount;
+      } else if (isNoPay) {
+        b.noPago++;
+      }
+    };
+
+    const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    const mondayMs = monday.getTime() - 86400000; // margen 1 día por timezone
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log || log.isOpening) continue;
+      const ms = Date.parse(log.date);
+      if (isNaN(ms) || ms < mondayMs) continue;
+      const dStr = new Date(ms).toDateString();
+      if (!validDaySet.has(dStr)) continue;
+
+      const isPay = log.type === CollectionLogType.PAYMENT;
+      const isNoPay = log.type === CollectionLogType.NO_PAGO;
+      if (!isPay && !isNoPay) continue;
+
+      const amount = isPay ? (log.amount || 0) : 0;
+      const logCollectorId = (log as any).recordedBy || (log as any).recorded_by || (log as any).collectorId || '';
+      bump(byDayAll, dStr, isPay, isNoPay, amount);
+      if (logCollectorId) {
+        bump(byDayAndCol, `${dStr}|${logCollectorId}`, isPay, isNoPay, amount);
+      }
+    }
+
+    return { days, todayStr, byDayAndCol, byDayAll };
+  }, [state.collectionLogs, state.settings.country, state.settings.language]);
+
+  const calculateStatsForCollector = (targetUserIds: string[]) => {
+    const isAll = targetUserIds.includes('all');
     let totalDelinquencySum = 0;
     let daysWithActivity = 0;
     const daysStats = [];
 
-    for (let i = 0; i < 6; i++) {
-      const currentDay = new Date(monday);
-      currentDay.setDate(monday.getDate() + i);
-      if (currentDay > new Date()) continue;
+    for (let i = 0; i < weeklyActivityIndex.days.length; i++) {
+      const dayInfo = weeklyActivityIndex.days[i];
+      let countPago = 0;
+      let countNoPago = 0;
+      if (isAll) {
+        const b = weeklyActivityIndex.byDayAll.get(dayInfo.dateStr);
+        if (b) { countPago = b.pago; countNoPago = b.noPago; }
+      } else {
+        for (let u = 0; u < targetUserIds.length; u++) {
+          const b = weeklyActivityIndex.byDayAndCol.get(`${dayInfo.dateStr}|${targetUserIds[u]}`);
+          if (b) { countPago += b.pago; countNoPago += b.noPago; }
+        }
+      }
 
-      const dailyLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => {
-        const logDate = new Date(log.date);
-        const isSameDay = logDate.toDateString() === currentDay.toDateString();
-        const logCollectorId = (log as any).recordedBy || (log as any).recorded_by || log.collectorId;
-        const matchesUser = targetUserIds.includes('all') ? true : targetUserIds.includes(logCollectorId);
-        return isSameDay && matchesUser && !log.isOpening;
-      });
-
-      const countPago = dailyLogs.filter(l => l.type === CollectionLogType.PAYMENT).length;
-      const countNoPago = dailyLogs.filter(l => l.type === CollectionLogType.NO_PAGO).length;
       const totalGestionesDiarias = countPago + countNoPago;
-
       const delinquencyRate = totalGestionesDiarias > 0 ? (countNoPago / totalGestionesDiarias) * 100 : 0;
 
       if (totalGestionesDiarias > 0) {
@@ -471,21 +531,17 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
         daysWithActivity++;
       }
 
-      daysStats.push({
-        rate: delinquencyRate,
-        name: formatLocalDate(currentDay, state.settings.country, { weekday: 'short' }, state.settings.language)
-      });
+      daysStats.push({ rate: delinquencyRate, name: dayInfo.name });
     }
 
-    const logsHoy = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => {
-      const logCollectorId = (log as any).recordedBy || (log as any).recorded_by || log.collectorId;
-      const matchesUser = targetUserIds.includes('all') ? true : targetUserIds.includes(logCollectorId);
-      return matchesUser && new Date(log.date).toDateString() === new Date().toDateString() && !log.isOpening;
-    });
-
-    const recaudoHoy = logsHoy
-      .filter(l => l.type === CollectionLogType.PAYMENT)
-      .reduce((acc, curr) => acc + (curr.amount || 0), 0);
+    let recaudoHoy = 0;
+    if (isAll) {
+      recaudoHoy = weeklyActivityIndex.byDayAll.get(weeklyActivityIndex.todayStr)?.recaudo || 0;
+    } else {
+      for (let u = 0; u < targetUserIds.length; u++) {
+        recaudoHoy += weeklyActivityIndex.byDayAndCol.get(`${weeklyActivityIndex.todayStr}|${targetUserIds[u]}`)?.recaudo || 0;
+      }
+    }
 
     const avgMora = daysWithActivity > 0 ? totalDelinquencySum / daysWithActivity : 0;
     const performanceFactor = getPayoutFactor(avgMora);

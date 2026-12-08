@@ -80,6 +80,37 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
     return map;
   }, [state.loans, currentUserId, isAdminOrManager]);
 
+  // Pre-indexar pagos por loanId en 1 sola pasada O(N) para evitar recalcular en cada cliente/tecla
+  const logsByLoanIdMap = useMemo(() => {
+    const map = new Map<string, any[]>();
+    const allLogs = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    for (let i = 0; i < allLogs.length; i++) {
+      const log = allLogs[i];
+      if (!log) continue;
+      const lId = String(log.loanId || (log as any).loan_id || '').trim().toLowerCase();
+      if (!lId) continue;
+      let arr = map.get(lId);
+      if (!arr) {
+        arr = [];
+        map.set(lId, arr);
+      }
+      arr.push(log);
+    }
+    return map;
+  }, [state.collectionLogs]);
+
+  const paidByLoanIdMap = useMemo(() => {
+    const map = new Map<string, number>();
+    const allLogs = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    Object.values(activeClientsMap).forEach((loan: any) => {
+      if (!loan || !loan.id) return;
+      const key = String(loan.id).trim().toLowerCase();
+      const prefiltered = logsByLoanIdMap.get(key) || [];
+      map.set(loan.id, calculateTotalPaidFromLogs(loan, allLogs, prefiltered));
+    });
+    return map;
+  }, [activeClientsMap, logsByLoanIdMap, state.collectionLogs]);
+
   const filteredClients = useMemo(() => {
     const s = searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
     const result = (Array.isArray(state.clients) ? state.clients : []).filter(c => {
@@ -90,7 +121,7 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
       if (!loan || (loan.status !== LoanStatus.ACTIVE && loan.status !== LoanStatus.DEFAULT)) return false;
       
       // FIX: Asegurar que el saldo local sea mayor a 0 para seguir apareciendo en la Ruta
-      const totalPaid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
+      const totalPaid = paidByLoanIdMap.get(loan.id) ?? 0;
       const balance = Math.max(0, loan.totalAmount - totalPaid);
       if (balance <= 0.01) return false;
 
@@ -109,7 +140,7 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
     });
     
     return result;
-  }, [state.clients, searchTerm, activeClientsMap, state.collectionLogs]);
+  }, [state.clients, searchTerm, activeClientsMap, paidByLoanIdMap]);
 
   // Reset pagination when search changes
   useEffect(() => {
@@ -543,8 +574,8 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
           {paginatedClients.map(client => {
             const loan = activeClientsMap[client.id];
             
-            // FIX: Calcular saldo localmente basándose en los pagos reales del teléfono (Igual que en Cartera)
-            const totalPaidForLoan = loan ? calculateTotalPaidFromLogs(loan, state.collectionLogs) : 0;
+            // FIX: Calcular saldo localmente basándose en los pagos reales pre-indexados (O(1))
+            const totalPaidForLoan = loan ? (paidByLoanIdMap.get(loan.id) ?? 0) : 0;
             const balance = loan ? Math.max(0, loan.totalAmount - totalPaidForLoan) : 0;
             
             const isSelected = selectedClient === client.id;

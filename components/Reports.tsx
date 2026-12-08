@@ -744,44 +744,98 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
       doc.text(`${activeSettings.language === 'fr' ? 'Collecteur:' : 'Cobrador:'} ${collectorName}`, 20, 55);
       doc.text(`${activeSettings.language === 'fr' ? 'Période:' : activeSettings.language === 'pt' ? 'Período:' : 'Periodo:'} ${selectedDate} / ${endDate || selectedDate}`, 20, 65);
 
-      // Calculations - DASHBOARD ALIGNMENT (CLIENT-FIRST)
-      const collectorLower = selectedCollector.toLowerCase();
+      // Calculations - DASHBOARD ALIGNMENT (CLIENT-FIRST) - Optimizado O(N) con mapas pre-indexados
       const normalizedTargetId = normalizeId(selectedCollector);
+      const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+      const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+      const CLOSED_STATUSES = new Set(['pagado', 'cancelado', 'finalizado', 'cobrado', 'liquidado']);
+
+      const activeLoanByClientNorm = new Map<string, any>();
+      const historicAssignedClientsNorm = new Set<string>();
+      for (let i = 0; i < loansSafe.length; i++) {
+         const l = loansSafe[i];
+         if (!l) continue;
+         const cNorm = normalizeId(l.clientId || (l as any).client_id);
+         if (!cNorm) continue;
+         const statusLower = (l.status || '').toString().toLowerCase();
+         if (!CLOSED_STATUSES.has(statusLower) && !activeLoanByClientNorm.has(cNorm)) {
+            activeLoanByClientNorm.set(cNorm, l);
+         }
+         if (checkLoanAssignment(l, selectedCollector)) {
+            historicAssignedClientsNorm.add(cNorm);
+         }
+      }
+
+      const logsByLoanIdNorm = new Map<string, any[]>();
+      const lastVisitTimeByClientNorm = new Map<string, number>();
+      for (let i = 0; i < logsSafe.length; i++) {
+         const log = logsSafe[i];
+         if (!log) continue;
+         const lId = String(log.loanId || (log as any).loan_id || '').trim().toLowerCase();
+         if (lId) {
+            let arr = logsByLoanIdNorm.get(lId);
+            if (!arr) { arr = []; logsByLoanIdNorm.set(lId, arr); }
+            arr.push(log);
+         }
+         if (!log.deletedAt) {
+            const cNorm = normalizeId(log.clientId || (log as any).client_id);
+            if (cNorm) {
+               const ms = Date.parse(log.date);
+               if (!isNaN(ms) && ms > (lastVisitTimeByClientNorm.get(cNorm) || 0)) {
+                  lastVisitTimeByClientNorm.set(cNorm, ms);
+               }
+            }
+         }
+      }
+
+      const paidByLoanCache = new Map<string, number>();
+      const getPaidFast = (sl: any): number => {
+         const key = String(sl.id || sl.loan_id || '').trim().toLowerCase();
+         let cached = paidByLoanCache.get(key);
+         if (cached !== undefined) return cached;
+         cached = calculateTotalPaidFromLogs(sl, logsSafe, logsByLoanIdNorm.get(key) || []);
+         paidByLoanCache.set(key, cached);
+         return cached;
+      };
+
+      const routeDataByClientNorm = new Map<string, any[]>();
+      for (let i = 0; i < routeData.length; i++) {
+         const log = routeData[i];
+         const cNorm = normalizeId(log.clientId || (log as any).client_id);
+         if (!cNorm) continue;
+         let arr = routeDataByClientNorm.get(cNorm);
+         if (!arr) { arr = []; routeDataByClientNorm.set(cNorm, arr); }
+         arr.push(log);
+      }
 
       const assignedClients = (Array.isArray(state.clients) ? state.clients : []).filter(c => {
          if (c.deletedAt) return false;
-         
+         const cNorm = normalizeId(c.id);
          const addedByNorm = normalizeId(c.addedBy || (c as any).added_by);
-         const activeLoan = (Array.isArray(state.loans) ? state.loans : []).find(l => normalizeId(l.clientId || (l as any).client_id) === normalizeId(c.id) && !['pagado', 'cancelado', 'finalizado', 'cobrado', 'liquidado'].includes((l.status || '').toString().toLowerCase()));
-         const anyHistoricLoan = (Array.isArray(state.loans) ? state.loans : []).find(l => normalizeId(l.clientId || (l as any).client_id) === normalizeId(c.id) && checkLoanAssignment(l, selectedCollector));
-         
-         const isAssigned = addedByNorm === normalizedTargetId || 
-                            (activeLoan && checkLoanAssignment(activeLoan, selectedCollector)) ||
-                            (anyHistoricLoan && checkLoanAssignment(anyHistoricLoan, selectedCollector));
-         
-         if (!isAssigned) return false;
+         const activeLoan = activeLoanByClientNorm.get(cNorm);
 
-         // Verify if they have an active loan with balance
-         if (!activeLoan) return false;
+         const isAssigned = addedByNorm === normalizedTargetId ||
+                            (activeLoan && checkLoanAssignment(activeLoan, selectedCollector)) ||
+                            historicAssignedClientsNorm.has(cNorm);
+
+         if (!isAssigned || !activeLoan) return false;
+
          const sl = sanitizeLoan(activeLoan);
-         const paidAmt = calculateTotalPaidFromLogs(sl, state.collectionLogs || []);
+         const paidAmt = getPaidFast(sl);
          const balance = sl.totalAmount - paidAmt;
-         
+
          return balance > 100; // Only clients with balance
       });
 
       const today = new Date();
       const auditData = assignedClients.map(client => {
-         const activeLoan = (Array.isArray(state.loans) ? state.loans : []).find(l => normalizeId(l.clientId || (l as any).client_id) === normalizeId(client.id) && !['pagado', 'cancelado', 'finalizado', 'cobrado', 'liquidado'].includes((l.status || '').toString().toLowerCase()));
+         const normalizedClId = normalizeId(client.id);
+         const activeLoan = activeLoanByClientNorm.get(normalizedClId);
          if (!activeLoan) return null;
 
-         const normalizedClId = normalizeId(client.id);
-         const gestionesPeriodo = routeData.filter(log => normalizeId(log.clientId || (log as any).client_id) === normalizedClId);
-         const allClientLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => normalizeId(log.clientId || (log as any).client_id) === normalizedClId && !log.deletedAt);
-         let lastVisitTime = allClientLogs.length > 0
-            ? Math.max(...allClientLogs.map(l => new Date(l.date).getTime()))
-            : 0;
-         
+         const gestionesPeriodo = routeDataByClientNorm.get(normalizedClId) || [];
+         let lastVisitTime = lastVisitTimeByClientNorm.get(normalizedClId) || 0;
+
          const loanCreationTime = activeLoan.createdAt ? new Date(activeLoan.createdAt).getTime() : 0;
          lastVisitTime = Math.max(lastVisitTime, loanCreationTime);
 
@@ -790,7 +844,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
             : 999;
 
          const sLoan = sanitizeLoan(activeLoan);
-         const paidAmt = calculateTotalPaidFromLogs(sLoan, state.collectionLogs || []);
+         const paidAmt = getPaidFast(sLoan);
          const balance = (sLoan.totalAmount || 0) - paidAmt;
          const daysOverdue = getDaysOverdue(sLoan, activeSettings, paidAmt);
 
@@ -802,10 +856,19 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
          else if (daysSinceVisit >= 8) gapStatus = activeSettings.language === 'fr' ? 'ALERTE' : activeSettings.language === 'pt' ? 'ALERTA' : 'ALERTA';
          else if (daysSinceVisit >= 4) gapStatus = activeSettings.language === 'fr' ? 'ATTENTION' : activeSettings.language === 'pt' ? 'ATENÇÃO' : 'ATENCIÓN';
 
-         // Último pago real del préstamo ACTIVO
-         const lastPaymentLog = allClientLogs
-            .filter(l => normalizeId(l.loanId) === normalizeId(activeLoan.id) && l.type === CollectionLogType.PAYMENT)
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+         // Último pago real del préstamo ACTIVO (desde índice pre-indexado O(k))
+         const activeLoanLogs = logsByLoanIdNorm.get(String(activeLoan.id || (activeLoan as any).loan_id || '').trim().toLowerCase()) || [];
+         let lastPaymentLog: any = null;
+         let lastPaymentMs = -1;
+         for (let j = 0; j < activeLoanLogs.length; j++) {
+            const l = activeLoanLogs[j];
+            if (!l || l.deletedAt || l.type !== CollectionLogType.PAYMENT) continue;
+            const ms = Date.parse(l.date);
+            if (!isNaN(ms) && ms > lastPaymentMs) {
+               lastPaymentMs = ms;
+               lastPaymentLog = l;
+            }
+         }
          const lastPaymentDays = lastPaymentLog
             ? Math.floor((today.getTime() - new Date(lastPaymentLog.date).getTime()) / (1000 * 60 * 60 * 24))
             : null;
@@ -1123,30 +1186,58 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
 
       const relevantClientIds = new Set(relevantLoans.map(l => l.clientId || (l as any).client_id));
 
+      // Pre-indexar préstamos relevantes y logs en 1 sola pasada O(N)
+      const relevantLoanByClientKey = new Map<string, any>();
+      for (let i = 0; i < relevantLoans.length; i++) {
+        const l = relevantLoans[i];
+        const key = l.clientId || (l as any).client_id;
+        if (key && !relevantLoanByClientKey.has(key)) relevantLoanByClientKey.set(key, l);
+      }
+
+      const allLogsForAudit = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+      const logsByLoanKeyAudit = new Map<string, any[]>();
+      const lastInteractionByClientKey = new Map<string, { log: any; ms: number }>();
+      for (let i = 0; i < allLogsForAudit.length; i++) {
+        const l = allLogsForAudit[i];
+        if (!l) continue;
+        const lKey = String(l.loanId || (l as any).loan_id || '').trim().toLowerCase();
+        if (lKey) {
+          let arr = logsByLoanKeyAudit.get(lKey);
+          if (!arr) { arr = []; logsByLoanKeyAudit.set(lKey, arr); }
+          arr.push(l);
+        }
+        if (!l.deletedAt && !l.isOpening) {
+          const cKey = l.clientId || (l as any).client_id;
+          if (cKey) {
+            const ms = Date.parse(l.date);
+            if (!isNaN(ms)) {
+              const prev = lastInteractionByClientKey.get(cKey);
+              if (!prev || ms > prev.ms) lastInteractionByClientKey.set(cKey, { log: l, ms });
+            }
+          }
+        }
+      }
+
+      const todayMs = Date.now();
       const clientsWithoutPayment = (Array.isArray(state.clients) ? state.clients : [])
         .filter(c => relevantClientIds.has(c.id))
         .map(c => {
-          // Find active loan for this client and collector
-          const loanRaw = relevantLoans.find(l => (l.clientId || (l as any).client_id) === c.id || (l.clientId || (l as any).client_id) === c.documentId);
+          const loanRaw = relevantLoanByClientKey.get(c.id) || (c.documentId ? relevantLoanByClientKey.get(c.documentId) : undefined);
           const loan = sanitizeLoan(loanRaw);
 
-          // Find VERY last interaction (lifetime) - Pago o No Pago
-          const clientLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : [])
-            .filter(l => ((l.clientId || (l as any).client_id) === c.id || (l.clientId || (l as any).client_id) === c.documentId) && !l.deletedAt && !l.isOpening)
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+          const byId = lastInteractionByClientKey.get(c.id);
+          const byDoc = c.documentId ? lastInteractionByClientKey.get(c.documentId) : undefined;
+          const lastEntry = (!byId || (byDoc && byDoc.ms > byId.ms)) ? byDoc : byId;
+          const lastInteraction = lastEntry ? lastEntry.log : null;
+          const lastInteractionMs = lastEntry ? lastEntry.ms : 0;
 
-          const lastInteraction = clientLogs.length > 0 ? clientLogs[0] : null;
-          const lastInteractionDate = lastInteraction ? new Date(lastInteraction.date) : new Date(0);
-          
-          const today = new Date();
-          const daysSinceInteraction = Math.floor((today.getTime() - lastInteractionDate.getTime()) / (1000 * 60 * 60 * 24));
+          const daysSinceInteraction = Math.floor((todayMs - lastInteractionMs) / 86400000);
 
-          // Calculate current balance (Sanitized)
           const totalAmt = loan ? (loan.totalAmount || 0) : 0;
-          const paidAmt = loan ? calculateTotalPaidFromLogs(loan, state.collectionLogs || []) : 0;
+          const loanKey = loan ? String(loan.id || (loan as any).loan_id || '').trim().toLowerCase() : '';
+          const paidAmt = loan ? calculateTotalPaidFromLogs(loan, allLogsForAudit, logsByLoanKeyAudit.get(loanKey) || []) : 0;
           const balance = totalAmt - paidAmt;
 
-          // Calculate overdue days
           const daysOverdue = loan ? getDaysOverdue(loan, state.settings, paidAmt) : 0;
 
           // REGLA: Si no debe nada y no tiene atraso, ignorar
