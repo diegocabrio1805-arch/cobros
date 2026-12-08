@@ -1199,8 +1199,9 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
     });
   }, [state.clients, state.loans, viewMode, selectedCollector, debouncedSearch, clientMetricsMap]);
 
-  // VISTA: CRÉDITOS FINALIZADOS POR FECHA SELECCIONADA (saldo llegó a 0) - Optimizado O(N)
-  const finalizadosData = useMemo(() => {
+  // VISTA: CRÉDITOS FINALIZADOS POR FECHA SELECCIONADA (saldo llegó a 0)
+  // 1) Base indexada solo por rango de fechas: filtra por fecha ANTES de calcular saldos (descarta ~99% en microsegundos)
+  const finalizadosBaseData = useMemo(() => {
     if (viewMode !== 'finalizados') return [];
     const allLoans = Array.isArray(state.loans) ? state.loans : [];
     const allLogs = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
@@ -1222,10 +1223,38 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       return cached;
     };
 
-    const s = debouncedSearch.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
-    const collectorLower = selectedCollector !== 'all' ? selectedCollector.toLowerCase() : '';
+    const clientStatsCache = new Map<string, { totalCredits: number; hasActiveLoan: boolean; collectorSet: Set<string> }>();
+    const getClientStats = (client: Client) => {
+      let stats = clientStatsCache.get(client.id);
+      if (stats) return stats;
+      const clientLoans = loansByClientIdMap.get(client.id) || [];
+      let hasActiveLoan = false;
+      let totalCredits = 0;
+      const collectorSet = new Set<string>();
+      const addedByLower = (client.addedBy || (client as any).added_by || '').toLowerCase();
+      if (addedByLower) collectorSet.add(addedByLower);
 
-    const results: { loan: any; client: any; totalPaid: number; totalCredits: number; hasActiveLoan: boolean }[] = [];
+      for (let j = 0; j < clientLoans.length; j++) {
+        const cl = clientLoans[j];
+        const cCol = (cl.collectorId || (cl as any).collector_id || '').toLowerCase();
+        if (cCol) collectorSet.add(cCol);
+        if (cl.status === LoanStatus.PAID) {
+          totalCredits++;
+        } else if (cl.status === LoanStatus.ACTIVE || cl.status === LoanStatus.DEFAULT) {
+          const clPaid = getPaidFast(cl);
+          if ((cl.totalAmount - clPaid) > 1) {
+            hasActiveLoan = true;
+          } else {
+            totalCredits++;
+          }
+        }
+      }
+      stats = { totalCredits, hasActiveLoan, collectorSet };
+      clientStatsCache.set(client.id, stats);
+      return stats;
+    };
+
+    const results: { loan: any; client: any; totalPaid: number; totalCredits: number; hasActiveLoan: boolean; collectorSet: Set<string> }[] = [];
 
     for (let i = 0; i < allLoans.length; i++) {
       const loan = allLoans[i];
@@ -1234,27 +1263,10 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       const client = clientById.get(loan.clientId);
       if (!client || client.deletedAt) continue;
 
-      if (s) {
-        const nameNorm = (client.name || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
-        const docNorm = (client.documentId || '').toLowerCase().replace(/\s+/g, "");
-        if (!nameNorm.includes(s) && !docNorm.includes(s)) continue;
-      }
-
-      const clientLoans = loansByClientIdMap.get(client.id) || [];
-
-      if (collectorLower) {
-        const loanCollectorId = (loan.collectorId || (loan as any).collector_id || '').toLowerCase();
-        const addedByLower = (client.addedBy || (client as any).added_by || '').toLowerCase();
-        const anyHistoricMatch = clientLoans.some(l => (l.collectorId || (l as any).collector_id || '').toLowerCase() === collectorLower);
-        if (loanCollectorId !== collectorLower && addedByLower !== collectorLower && !anyHistoricMatch) continue;
-      }
-
-      // Verificar que el saldo sea 0 usando logs pre-indexados
-      const totalPaid = getPaidFast(loan);
-      if ((loan.totalAmount - totalPaid) > 1) continue;
-
-      // Obtener el ÚLTIMO pago registrado para este préstamo desde logsByLoanIdMap (O(k))
+      // PASO 1 (RÁPIDO): Verificar primero si el último pago cae dentro del rango de fechas seleccionado
       const loanLogs = logsByLoanIdMap.get(String(loan.id || (loan as any).loan_id || '').trim().toLowerCase()) || [];
+      if (loanLogs.length === 0) continue;
+
       let lastLogDate = '';
       let lastLogMs = -1;
       for (let j = 0; j < loanLogs.length; j++) {
@@ -1271,38 +1283,57 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       const logDate = lastLogDate.split('T')[0];
       if (logDate < finalizadosDate || logDate > finalizadosEndDate) continue;
 
-      let hasActiveLoan = false;
-      let totalCredits = 0;
-      for (let j = 0; j < clientLoans.length; j++) {
-        const cl = clientLoans[j];
-        if (cl.status === LoanStatus.PAID) {
-          totalCredits++;
-        } else if (cl.status === LoanStatus.ACTIVE || cl.status === LoanStatus.DEFAULT) {
-          const clPaid = getPaidFast(cl);
-          if ((cl.totalAmount - clPaid) > 1) {
-            hasActiveLoan = true;
-          } else {
-            totalCredits++;
-          }
-        }
+      // PASO 2: Solo para préstamos dentro del rango de fechas, verificar que el saldo sea 0
+      const totalPaid = getPaidFast(loan);
+      if ((loan.totalAmount - totalPaid) > 1) continue;
+
+      const stats = getClientStats(client);
+      results.push({
+        loan,
+        client,
+        totalPaid,
+        totalCredits: stats.totalCredits,
+        hasActiveLoan: stats.hasActiveLoan,
+        collectorSet: stats.collectorSet
+      });
+    }
+
+    return results;
+  }, [viewMode, state.loans, state.collectionLogs, state.clients, finalizadosDate, finalizadosEndDate, loansByClientIdMap, logsByLoanIdMap]);
+
+  // 2) Filtrado instantáneo O(k) al cambiar Estado (TODOS / ACTIVOS / INACTIVOS), Cobrador o Búsqueda
+  const finalizadosData = useMemo(() => {
+    if (viewMode !== 'finalizados' || finalizadosBaseData.length === 0) return [];
+    const s = debouncedSearch.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
+    const collectorLower = selectedCollector !== 'all' ? selectedCollector.toLowerCase() : '';
+
+    const filtered = finalizadosBaseData.filter(item => {
+      if (finalizadosStatusFilter === 'ACTIVE' && !item.hasActiveLoan) return false;
+      if (finalizadosStatusFilter === 'INACTIVE' && item.hasActiveLoan) return false;
+
+      if (collectorLower) {
+        const loanCollectorId = (item.loan.collectorId || (item.loan as any).collector_id || '').toLowerCase();
+        if (loanCollectorId !== collectorLower && !item.collectorSet.has(collectorLower)) return false;
       }
 
-      if (finalizadosStatusFilter === 'ACTIVE' && !hasActiveLoan) continue;
-      if (finalizadosStatusFilter === 'INACTIVE' && hasActiveLoan) continue;
-
-      results.push({ loan, client, totalPaid, totalCredits, hasActiveLoan });
-    }
+      if (s) {
+        const nameNorm = (item.client.name || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
+        const docNorm = (item.client.documentId || '').toLowerCase().replace(/\s+/g, "");
+        if (!nameNorm.includes(s) && !docNorm.includes(s)) return false;
+      }
+      return true;
+    });
 
     const q = debouncedSearch.trim();
     if (q) {
-      results.sort((a, b) => {
+      return [...filtered].sort((a, b) => {
         const sA = getSearchRelevanceScore(q, a.client?.name, a.client?.documentId, a.client?.phone, a.client?.secondaryPhone || (a.client as any)?.secondary_phone);
         const sB = getSearchRelevanceScore(q, b.client?.name, b.client?.documentId, b.client?.phone, b.client?.secondaryPhone || (b.client as any)?.secondary_phone);
         return sA - sB;
       });
     }
-    return results;
-  }, [viewMode, state.loans, state.collectionLogs, state.clients, finalizadosDate, finalizadosEndDate, selectedCollector, debouncedSearch, finalizadosStatusFilter, loansByClientIdMap, logsByLoanIdMap]);
+    return filtered;
+  }, [viewMode, finalizadosBaseData, finalizadosStatusFilter, selectedCollector, debouncedSearch]);
 
   const handleRestoreClient = async (clientId: string) => {
     const client = state.clients.find(c => c.id === clientId);
@@ -3655,7 +3686,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                        </tr>
                      </thead>
                      <tbody className="divide-y divide-slate-100">
-                       {finalizadosData.map(({ loan, client, totalCredits, hasActiveLoan }) => {
+                       {finalizadosData.slice(0, displayLimit).map(({ loan, client, totalCredits, hasActiveLoan }) => {
                          const DIAS = ['DOMINGOS','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADOS'];
                          const startDate = new Date(loan.createdAt.split('T')[0] + 'T00:00:00');
                          const FR_DIAS = ["DIMANCHES","LUNDIS","MARDIS","MERCREDIS","JEUDIS","VENDREDIS","SAMEDIS"];
@@ -3729,6 +3760,13 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                      </tbody>
                    </table>
                  </div>
+                 {finalizadosData.length > displayLimit && (
+                   <div className="p-4 text-center border-t border-slate-100">
+                     <button onClick={() => setDisplayLimit(d => d + 50)} className="px-6 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-[10px] uppercase rounded-md transition-all">
+                       Mostrar Más ({finalizadosData.length - displayLimit} restantes)
+                     </button>
+                   </div>
+                 )}
                </>
              )}
            </div>
