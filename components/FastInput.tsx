@@ -1,34 +1,28 @@
-import React, { useEffect, useRef, startTransition, forwardRef } from 'react';
+import React, { useEffect, useRef, startTransition, forwardRef, memo } from 'react';
 import { flushSync } from 'react-dom';
 
 /**
- * FastInput — Input 100% Nativo No-Controlado ("Zero-Lag") para Android / Honor / Gama Media.
+ * FastInput — Input 100% Nativo No-Controlado ("Zero-Lag") optimizado para Android / Honor MagicOS / SwiftKey / Celia.
  *
- * POR QUÉ FALLABA EL BORRADO (BACKSPACE) EN HONOR:
- * 1. En React, cualquier <input value={...}> activa el wrapper controlado ReactDOMInput.
- *    En Android WebView + teclados Honor (Celia / SwiftKey / Gboard), presionar Borrar (⌫)
- *    sobre una palabra inicia una sesión IME (InputConnection). Cuando React re-renderiza
- *    y toca `node.value`, reinicia el InputConnection del teclado y cancela los primeros
- *    1 o 2 toques de Borrar.
- * 2. Además, si cada tecla dispara un re-render de componentes pesados (como Clients.tsx
- *    con +5600 líneas), el hilo principal se congela 300-600ms y se traga las pulsaciones.
- *
- * SOLUCIÓN DEFINITIVA:
- * - El <input> subyacente NO recibe la prop `value` (usa `defaultValue` + `ref`), por lo que
- *   es 100% no-controlado para React. El navegador maneja la escritura y el botón Borrar (⌫)
- *   de forma nativa a 0ms sin intervención de React ni cortes de IME.
- * - Mientras el usuario escribe o borra de corrido, un debounce (mínimo 350ms) evita que
- *   el componente padre se re-renderice en cada tecla.
- * - Al tocar cualquier botón fuera del input (touchstart/pointerdown en fase de captura),
- *   al presionar Enter o al perder el foco (blur), el valor se sincroniza instantáneamente
- *   con `flushSync` antes de que se ejecute el `onClick` de "Guardar" o "Buscar".
+ * POR QUÉ FALLABA EL BORRADO (BACKSPACE ⌫) EN HONOR MAGIC LITE:
+ * 1. Teclados Honor (Celia / SwiftKey / Gboard) abren una sesión de composición IME predictiva
+ *    cuando el <input> no desactiva explícitamente autoCorrect / spellCheck / autoComplete / autoCapitalize.
+ *    Si React re-renderiza el padre mientras el usuario borra, el WebView reinicia el InputConnection
+ *    y se traga las pulsaciones de ⌫ (obligando a apretar 6-8 veces).
+ * 2. En Android Chromium/WebView, `<input type="number">` tiene un bug conocido de Backspace con teclados
+ *    Honor/Huawei. Usar `type="text"` con `inputMode="decimal"` en Android muestra el mismo teclado numérico
+ *    pero permite borrar cada dígito al primer toque sin trabas.
+ * 3. Ráfagas de Backspace disparaban re-renders del componente padre (Clients/Loans) a los 350ms,
+ *    congelando el teclado mientras el usuario seguía borrando.
  */
 export type FastInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'> & {
   value?: string | number | readonly string[] | undefined | null;
   onValueChange?: (value: string) => void;
-  /** ms de espera tras dejar de escribir/borrar antes de actualizar al padre (default: 350ms) */
+  /** ms de espera tras dejar de escribir antes de actualizar al padre (default: 350ms) */
   delay?: number;
 };
+
+const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
 
 // Un único listener global en fase de captura para volcar el input activo antes de cualquier click en botones
 let activeInputFlush: ((target: EventTarget | null) => void) | null = null;
@@ -39,11 +33,11 @@ if (typeof window !== 'undefined') {
       activeInputFlush(e.target);
     }
   };
-  window.addEventListener('touchstart', flushActiveOnOutside, true);
-  window.addEventListener('pointerdown', flushActiveOnOutside, true);
+  window.addEventListener('touchstart', flushActiveOnOutside, { capture: true, passive: true });
+  window.addEventListener('pointerdown', flushActiveOnOutside, { capture: true, passive: true });
 }
 
-const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
+const FastInputInner = forwardRef<HTMLInputElement, FastInputProps>(({
   value,
   onValueChange,
   onChange,
@@ -51,6 +45,14 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
   onBlur,
   onFocus,
   onKeyDown,
+  onCompositionStart,
+  onCompositionEnd,
+  type,
+  inputMode,
+  autoComplete,
+  autoCorrect,
+  autoCapitalize,
+  spellCheck,
   ...rest
 }, externalRef) => {
   const external = value === undefined || value === null ? '' : String(value);
@@ -58,6 +60,9 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const focused = useRef(false);
   const dirty = useRef(false);
+  const isComposing = useRef(false);
+  const pendingAfterComposition = useRef<string | null>(null);
+  const lastRawValue = useRef(external);
   const lastCommitted = useRef(external);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -67,8 +72,13 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  // Mínimo 350ms de debounce para que ráfagas de Backspace (⌫) jamás disparen re-renders a mitad del borrado
+  // Mínimo 350ms al escribir; 650ms durante ráfagas de borrado (⌫) para no interrumpir el IME en Honor/Android
   const effectiveDelay = Math.max(delay, 350);
+
+  // En Android, reemplazar type="number" por type="text" + inputMode="decimal" evita el bug de Backspace en Honor/SwiftKey
+  const isAndroidNumber = IS_ANDROID && type === 'number';
+  const resolvedType = isAndroidNumber ? 'text' : type;
+  const resolvedInputMode = inputMode ?? (isAndroidNumber ? 'decimal' : undefined);
 
   const setRefs = (node: HTMLInputElement | null) => {
     inputRef.current = node;
@@ -87,13 +97,14 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
     }
     if (onChangeRef.current) {
       const el = inputRef.current;
+      const numericCandidate = v.replace(',', '.');
       const syntheticTarget = {
         value: v,
         name: el?.name ?? '',
         id: el?.id ?? '',
-        type: el?.type ?? 'text',
+        type: type ?? el?.type ?? 'text',
         checked: el?.checked ?? false,
-        valueAsNumber: v === '' ? NaN : Number(v),
+        valueAsNumber: v === '' ? NaN : Number(numericCandidate),
       };
       onChangeRef.current({
         target: syntheticTarget,
@@ -104,12 +115,13 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
     }
   };
 
-  const commit = (v: string, immediate = false) => {
+  const commit = (v: string, immediate = false, isDeleting = false) => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
     }
     if (immediate) {
+      pendingAfterComposition.current = null;
       if (dirty.current || v !== lastCommitted.current) {
         try {
           flushSync(() => fireCallbacks(v));
@@ -119,13 +131,27 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
       }
       return;
     }
+
     dirty.current = true;
+
+    // Nunca disparar re-renders del padre mientras el teclado Honor/SwiftKey está en composición IME
+    if (isComposing.current) {
+      pendingAfterComposition.current = v;
+      return;
+    }
+
+    const waitMs = isDeleting ? Math.max(effectiveDelay, 650) : effectiveDelay;
     timer.current = setTimeout(() => {
       timer.current = null;
+      if (isComposing.current) {
+        pendingAfterComposition.current = inputRef.current ? inputRef.current.value : v;
+        return;
+      }
+      const latestVal = inputRef.current ? inputRef.current.value : v;
       startTransition(() => {
-        fireCallbacks(v);
+        fireCallbacks(latestVal);
       });
-    }, effectiveDelay);
+    }, waitMs);
   };
 
   // Sincronizar cambios externos (ej. abrir otro cliente o botón "X" de limpiar)
@@ -138,10 +164,12 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
       if (el.value !== external) {
         el.value = external;
       }
+      lastRawValue.current = external;
       lastCommitted.current = external;
       dirty.current = false;
-    } else if (!dirty.current && external === '' && lastCommitted.current !== '') {
+    } else if (!dirty.current && !isComposing.current && external === '' && lastCommitted.current !== '') {
       el.value = '';
+      lastRawValue.current = '';
       lastCommitted.current = '';
     }
   }, [external]);
@@ -155,17 +183,44 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
   return (
     <input
       {...rest}
+      type={resolvedType}
+      inputMode={resolvedInputMode}
+      autoComplete={autoComplete ?? 'off'}
+      autoCorrect={autoCorrect ?? 'off'}
+      autoCapitalize={autoCapitalize ?? 'off'}
+      spellCheck={spellCheck ?? false}
+      data-gramm="false"
       ref={setRefs}
       defaultValue={initialValue.current}
+      onCompositionStart={e => {
+        isComposing.current = true;
+        onCompositionStart?.(e);
+      }}
+      onCompositionEnd={e => {
+        isComposing.current = false;
+        const val = e.currentTarget.value;
+        const isDeleting = val.length < lastRawValue.current.length;
+        lastRawValue.current = val;
+        if (pendingAfterComposition.current !== null || dirty.current) {
+          pendingAfterComposition.current = null;
+          commit(val, false, isDeleting);
+        }
+        onCompositionEnd?.(e);
+      }}
       onChange={e => {
-        commit(e.currentTarget.value, false);
+        const val = e.currentTarget.value;
+        const isDeleting = val.length < lastRawValue.current.length;
+        lastRawValue.current = val;
+        commit(val, false, isDeleting);
       }}
       onFocus={e => {
         focused.current = true;
+        lastRawValue.current = e.currentTarget.value;
         activeInputFlush = (target: EventTarget | null) => {
           const el = inputRef.current;
           if (!el || !dirty.current) return;
           if (target !== el && (!target || !el.contains(target as Node))) {
+            isComposing.current = false;
             commit(el.value, true);
           }
         };
@@ -173,13 +228,24 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
       }}
       onBlur={e => {
         focused.current = false;
+        isComposing.current = false;
         if (activeInputFlush) activeInputFlush = null;
         commit(e.currentTarget.value, true);
         onBlur?.(e);
       }}
       onKeyDown={e => {
         if (e.key === 'Enter' && inputRef.current) {
+          isComposing.current = false;
           commit(inputRef.current.value, true);
+        } else if (e.key === 'Backspace' && timer.current) {
+          // Si sigue apretando Backspace, posponer el debounce para no congelar el borrado
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => {
+            timer.current = null;
+            if (inputRef.current && !isComposing.current) {
+              startTransition(() => fireCallbacks(inputRef.current!.value));
+            }
+          }, Math.max(effectiveDelay, 650));
         }
         onKeyDown?.(e);
       }}
@@ -187,6 +253,8 @@ const FastInput = forwardRef<HTMLInputElement, FastInputProps>(({
   );
 });
 
-FastInput.displayName = 'FastInput';
+FastInputInner.displayName = 'FastInput';
+
+const FastInput = memo(FastInputInner);
 
 export default FastInput;
