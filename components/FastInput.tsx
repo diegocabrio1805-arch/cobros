@@ -72,6 +72,7 @@ const FastInputInner = forwardRef<HTMLInputElement, FastInputProps>(({
   const pendingAfterComposition = useRef<string | null>(null);
   const lastRawValue = useRef(external);
   const lastCommitted = useRef(external);
+  const lastInputStamp = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onValueChangeRef = useRef(onValueChange);
@@ -237,14 +238,60 @@ const FastInputInner = forwardRef<HTMLInputElement, FastInputProps>(({
       }}
       onBeforeInput={(e: any) => {
         const inputType = String(e?.nativeEvent?.inputType || e?.inputType || '');
-        if (inputType.startsWith('delete') && timer.current) {
-          // Android envía deleteContentBackward aquí (no Backspace en keyDown): posponer re-render del padre
-          const curVal = inputRef.current ? inputRef.current.value : lastRawValue.current;
-          scheduleDelayedCommit(curVal, deleteDelay);
+        if (inputType.startsWith('delete')) {
+          if (timer.current) {
+            const curVal = inputRef.current ? inputRef.current.value : lastRawValue.current;
+            scheduleDelayedCommit(curVal, deleteDelay);
+          }
+          // RESCATE HONOR / SWIFTKEY / CELIA:
+          // Al iniciar el borrado de una palabra, SwiftKey en Honor MagicOS suele tragarse los primeros
+          // 3-4 toques de Backspace sin modificar `el.value`. Si 35ms después de `deleteContentBackward`
+          // el navegador no cambió `el.value` ni disparó `onChange`, borramos 1 carácter al instante
+          // y destrabamos la composición IME desde el primer toque.
+          if (IS_ANDROID && inputType === 'deleteContentBackward' && inputRef.current) {
+            const el = inputRef.current;
+            const prevVal = el.value;
+            const stampAtEvent = lastInputStamp.current;
+            const selStart = el.selectionStart;
+            const selEnd = el.selectionEnd;
+            if (prevVal.length > 0) {
+              setTimeout(() => {
+                if (!inputRef.current || inputRef.current !== el) return;
+                if (lastInputStamp.current !== stampAtEvent) return; // El navegador sí procesó el input
+                if (el.value !== prevVal) return; // El navegador sí borró
+
+                const start = typeof selStart === 'number' ? selStart : prevVal.length;
+                const end = typeof selEnd === 'number' ? selEnd : prevVal.length;
+                if (start === 0 && end === 0) return;
+
+                let nextVal: string;
+                let nextPos: number;
+                if (start !== end) {
+                  nextVal = prevVal.slice(0, start) + prevVal.slice(end);
+                  nextPos = start;
+                } else {
+                  nextVal = prevVal.slice(0, start - 1) + prevVal.slice(start);
+                  nextPos = start - 1;
+                }
+
+                isComposing.current = false;
+                el.value = nextVal;
+                try {
+                  el.setSelectionRange(nextPos, nextPos);
+                } catch {
+                  // Ignorar si el input no soporta selectionRange
+                }
+                lastRawValue.current = nextVal;
+                lastInputStamp.current = Date.now();
+                commit(nextVal, false, true);
+              }, 35);
+            }
+          }
         }
         onBeforeInput?.(e);
       }}
       onChange={e => {
+        lastInputStamp.current = Date.now();
         const val = e.currentTarget.value;
         const isDeleting = val.length < lastRawValue.current.length;
         lastRawValue.current = val;
