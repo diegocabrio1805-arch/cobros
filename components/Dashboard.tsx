@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { CURRENT_VERSION_ID } from '../hooks/useAppInitialization';
 import { AppState, CollectionLogType, Role, LoanStatus, PaymentStatus, SimulatedOrder } from '../types';
-import { formatDate, formatDateWithDay, formatCurrency, getLocalDateStringForCountry, getDaysOverdue, calculateTotalPaidFromLogs, calculateMonthlyStats, formatLocalDate, formatLocalTime } from '../utils/helpers';
+import { formatDate, formatDateWithDay, formatCurrency, getLocalDateStringForCountry, getDaysOverdue, calculateTotalPaidFromLogs, formatLocalDate, formatLocalTime, getTimeZoneForCountry } from '../utils/helpers';
 import { getFinancialInsights } from '../services/geminiService';
 import { getTranslation } from '../utils/translations';
 import PullToRefresh from './PullToRefresh';
@@ -233,23 +233,51 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
   const collectorStats = useMemo(() => {
     if (!isAdmin) return [];
-    const todayDateStr = getLocalDateStringForCountry(state.settings.country); 
+    const country = state.settings.country;
+    const tz = getTimeZoneForCountry(country);
+    const todayDateStr = getLocalDateStringForCountry(country);
 
     const collectionLogsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
     const loansSafe = Array.isArray(state.loans) ? state.loans : [];
     const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
 
-    // HOTFIX PERF: Pre-indexar préstamos activos y cobradores históricos por cliente una sola vez
+    // Calcular límites de hoy y del período UNA sola vez en ms UTC (evita Intl/toLocaleString por cada log)
+    const now = new Date();
+    const nowLocalStr = now.toLocaleString('en-US', { timeZone: tz });
+    const nowLocal = new Date(nowLocalStr);
+    const tzOffsetMs = now.getTime() - nowLocal.getTime();
+
+    const [tY, tM, tD] = todayDateStr.split('-').map(Number);
+    const todayStartMs = new Date(tY, tM - 1, tD, 0, 0, 0, 0).getTime() + tzOffsetMs;
+    const todayEndMs = todayStartMs + 86400000 - 1;
+
+    const periodStartLocal = new Date(nowLocal);
+    if (visitPeriod === 'semanal') {
+      periodStartLocal.setDate(periodStartLocal.getDate() - periodStartLocal.getDay());
+    } else if (visitPeriod === 'mensual') {
+      periodStartLocal.setDate(1);
+    } else {
+      periodStartLocal.setDate(nowLocal.getDate() <= 15 ? 1 : 16);
+    }
+    periodStartLocal.setHours(0, 0, 0, 0);
+    const periodStartMs = periodStartLocal.getTime() + tzOffsetMs;
+    const periodEndMs = now.getTime();
+
+    // 1. Pre-indexar préstamos activos, cobradores históricos y responsabilidad mensual (1 sola pasada O(L))
     const activeLoanByClientId = new Map<string, any>();
     const activeLoansListByClientId = new Map<string, any[]>();
     const historicCollectorsByClientId = new Map<string, Set<string>>();
+    const remainingGoalByCollector = new Map<string, number>();
+
+    const lastDayOfMonthMs = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
 
     for (let i = 0; i < loansSafe.length; i++) {
       const l = loansSafe[i];
       const cId = l.clientId || (l as any).client_id;
-      if (!cId) continue;
-      const colIdLower = (l.collectorId || (l as any).collector_id)?.toLowerCase();
-      if (colIdLower) {
+      const colId = l.collectorId || (l as any).collector_id;
+      const colIdLower = colId ? String(colId).toLowerCase() : '';
+
+      if (cId && colIdLower) {
         let set = historicCollectorsByClientId.get(cId);
         if (!set) {
           set = new Set();
@@ -257,80 +285,142 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
         }
         set.add(colIdLower);
       }
+
       if (l.status === LoanStatus.ACTIVE || l.status === LoanStatus.DEFAULT) {
-        if (!activeLoanByClientId.has(cId)) {
-          activeLoanByClientId.set(cId, l);
+        if (cId) {
+          if (!activeLoanByClientId.has(cId)) {
+            activeLoanByClientId.set(cId, l);
+          }
+          let arr = activeLoansListByClientId.get(cId);
+          if (!arr) {
+            arr = [];
+            activeLoansListByClientId.set(cId, arr);
+          }
+          arr.push(l);
         }
-        let arr = activeLoansListByClientId.get(cId);
-        if (!arr) {
-          arr = [];
-          activeLoansListByClientId.set(cId, arr);
+
+        // Equivalente exacto de calculateMonthlyStats().remainingBalance en la misma pasada
+        if ((l.status === LoanStatus.ACTIVE || (l.status as string) === 'Activo') && colIdLower) {
+          const insts = Array.isArray(l.installments) ? l.installments : [];
+          let loanResp = 0;
+          for (let j = 0; j < insts.length; j++) {
+            const inst = insts[j];
+            if (!inst.dueDate) continue;
+            const dueMs = Date.parse(inst.dueDate);
+            if (!isNaN(dueMs) && dueMs <= lastDayOfMonthMs) {
+              const bal = (Number(inst.amount) || 0) - (Number(inst.paidAmount) || 0);
+              if (bal > 0) loanResp += bal;
+            }
+          }
+          if (loanResp > 0) {
+            remainingGoalByCollector.set(colIdLower, (remainingGoalByCollector.get(colIdLower) || 0) + loanResp);
+          }
         }
-        arr.push(l);
       }
     }
 
-    // Filter using country's YYYY-MM-DD
-    const logsTodayBase = collectionLogsSafe.filter(log => {
-      if (log.isOpening) return false;
-      const logDateStr = getLocalDateStringForCountry(state.settings.country, new Date(log.date));
-      return logDateStr === todayDateStr;
-    });
+    // 2. Pre-agrupar logs de hoy y del período por recordedBy (1 sola pasada O(G))
+    const todayRecaudoByRecorder = new Map<string, number>();
+    const todayClientsByRecorder = new Map<string, Set<string>>();
+    const todayPaymentClientsByRecorder = new Map<string, Set<string>>();
+    const periodClientsByRecorder = new Map<string, Set<string>>();
+    const periodPaymentClientsByRecorder = new Map<string, Set<string>>();
 
-    // Calcular inicio de la quincena actual (1-15 o 16-fin)
-    const nowLocal = new Date(new Date().toLocaleString('en-US', { timeZone: state.settings.country === 'PY' ? 'America/Asuncion' : 'America/Argentina/Buenos_Aires' }));
-    const periodStartDate = new Date(nowLocal);
-    
-    if (visitPeriod === 'semanal') {
-      const dayOfWeek = periodStartDate.getDay(); // 0 = Domingo
-      periodStartDate.setDate(periodStartDate.getDate() - dayOfWeek);
-    } else if (visitPeriod === 'mensual') {
-      periodStartDate.setDate(1);
-    } else {
-      if (nowLocal.getDate() <= 15) {
-        periodStartDate.setDate(1);
-      } else {
-        periodStartDate.setDate(16);
+    for (let i = 0; i < collectionLogsSafe.length; i++) {
+      const log = collectionLogsSafe[i];
+      if (!log || log.isOpening || (log as any).is_opening) continue;
+      if (log.deletedAt || (log as any).deleted_at) continue;
+      const logMs = Date.parse(log.date);
+      if (isNaN(logMs)) continue;
+
+      const inToday = logMs >= todayStartMs && logMs <= todayEndMs;
+      const inPeriod = logMs >= periodStartMs && logMs <= periodEndMs;
+      if (!inToday && !inPeriod) continue;
+
+      const recLower = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
+      if (!recLower) continue;
+
+      const clientId = log.clientId || (log as any).client_id;
+      const isPayment = log.type === CollectionLogType.PAYMENT;
+
+      if (inToday) {
+        if (isPayment) {
+          todayRecaudoByRecorder.set(recLower, (todayRecaudoByRecorder.get(recLower) || 0) + (log.amount || 0));
+          if (clientId) {
+            let pSet = todayPaymentClientsByRecorder.get(recLower);
+            if (!pSet) {
+              pSet = new Set();
+              todayPaymentClientsByRecorder.set(recLower, pSet);
+            }
+            pSet.add(clientId);
+          }
+        }
+        if (clientId) {
+          let cSet = todayClientsByRecorder.get(recLower);
+          if (!cSet) {
+            cSet = new Set();
+            todayClientsByRecorder.set(recLower, cSet);
+          }
+          cSet.add(clientId);
+        }
+      }
+
+      if (inPeriod && clientId) {
+        let pSet = periodClientsByRecorder.get(recLower);
+        if (!pSet) {
+          pSet = new Set();
+          periodClientsByRecorder.set(recLower, pSet);
+        }
+        pSet.add(clientId);
+
+        if (isPayment) {
+          let ppSet = periodPaymentClientsByRecorder.get(recLower);
+          if (!ppSet) {
+            ppSet = new Set();
+            periodPaymentClientsByRecorder.set(recLower, ppSet);
+          }
+          ppSet.add(clientId);
+        }
       }
     }
-    periodStartDate.setHours(0, 0, 0, 0);
 
-    const logsPeriodBase = collectionLogsSafe.filter(log => {
-      if (log.isOpening) return false;
-      const logDate = new Date(new Date(log.date).toLocaleString('en-US', { timeZone: state.settings.country === 'PY' ? 'America/Asuncion' : 'America/Argentina/Buenos_Aires' }));
-      return logDate.getTime() >= periodStartDate.getTime() && logDate.getTime() <= nowLocal.getTime();
-    });
+    // 3. Indexar clientes válidos por cobrador UNA sola vez fuera del .map(user) (O(C))
+    const clientsByCollectorLower = new Map<string, any[]>();
+    const pushClientToCollector = (colLower: string, client: any, seenPerClient: Set<string>) => {
+      if (!colLower || seenPerClient.has(colLower)) return;
+      seenPerClient.add(colLower);
+      let list = clientsByCollectorLower.get(colLower);
+      if (!list) {
+        list = [];
+        clientsByCollectorLower.set(colLower, list);
+      }
+      list.push(client);
+    };
+
+    for (let i = 0; i < clientsSafe.length; i++) {
+      const c = clientsSafe[i];
+      if (!c || c.isHidden || c.deletedAt) continue;
+      const seenCols = new Set<string>();
+      const addedByLower = (c.addedBy || (c as any).added_by || '').toLowerCase();
+      if (addedByLower) pushClientToCollector(addedByLower, c, seenCols);
+
+      const activeLoan = activeLoanByClientId.get(c.id);
+      const activeColLower = (activeLoan?.collectorId || (activeLoan as any)?.collector_id)?.toLowerCase();
+      if (activeColLower) pushClientToCollector(activeColLower, c, seenCols);
+
+      const histCols = historicCollectorsByClientId.get(c.id);
+      if (histCols) {
+        histCols.forEach(hCol => pushClientToCollector(hCol, c, seenCols));
+      }
+    }
+
+    const nowMs = now.getTime();
+    const TEN_DAYS_MS = 10 * 86400000;
 
     const collectorRows = visibleCollectors.map(user => {
       const uidLower = user.id.toLowerCase();
-      // Use recordedBy + same date comparison method as Auditoría Histórica
-      const logsToday = logsTodayBase.filter(log => {
-        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-        return logRecordedBy === uidLower;
-      });
-
-      const recaudoHoy = logsToday
-        .filter(l => l.type === CollectionLogType.PAYMENT)
-        .reduce((acc, curr) => acc + (curr.amount || 0), 0);
-
-      const logsPeriod = logsPeriodBase.filter(log => {
-        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-        return logRecordedBy === uidLower;
-      });
-      const assignedLoans = loansSafe.filter(l =>
-        (l.collectorId?.toLowerCase() === uidLower || (l as any).collector_id?.toLowerCase() === uidLower)
-      );
-      
-      // Filtrar clientes para excluir los ocultos o eliminados (igual que en Cartera)
-      const validClients = clientsSafe.filter(c => !c.isHidden && !c.deletedAt);
-      const validClientIdsSet = new Set(validClients.map(c => c.id));
-
-      const validClientsForCollector = validClients.filter(c => {
-        const addedByLower = (c.addedBy || (c as any).added_by || '').toLowerCase();
-        const activeLoan = activeLoanByClientId.get(c.id);
-        const hasHistoric = historicCollectorsByClientId.get(c.id)?.has(uidLower);
-        return addedByLower === uidLower || (activeLoan?.collectorId || (activeLoan as any)?.collector_id)?.toLowerCase() === uidLower || !!hasHistoric;
-      });
+      const recaudoHoy = todayRecaudoByRecorder.get(uidLower) || 0;
+      const validClientsForCollector = clientsByCollectorLower.get(uidLower) || [];
 
       let uniqueActiveClients = 0;
       let cancelledClientsCount = 0;
@@ -341,67 +431,70 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
       let totalCarteraBalance = 0;
       const activeClientIds = new Set<string>();
 
-      validClientsForCollector.forEach(c => {
+      for (let i = 0; i < validClientsForCollector.length; i++) {
+        const c = validClientsForCollector[i];
         const clientLoans = activeLoansListByClientId.get(c.id) || [];
         const activeLoan = activeLoanByClientId.get(c.id);
-        
+
         let balance = 0;
         let daysOverdue = 0;
-        
+
         if (activeLoan) {
-           const paid = logsByLoanId.get(activeLoan.id) || 0;
-           balance = Math.max(0, activeLoan.totalAmount - paid);
-           
-           daysOverdue = clientLoans.length > 0 ? Math.max(...clientLoans.map(l => loansOverdueMap.get(l.id) || 0)) : 0;
+          const paid = logsByLoanId.get(activeLoan.id) || 0;
+          balance = Math.max(0, activeLoan.totalAmount - paid);
+          for (let j = 0; j < clientLoans.length; j++) {
+            const d = loansOverdueMap.get(clientLoans[j].id) || 0;
+            if (d > daysOverdue) daysOverdue = d;
+          }
         }
-        
+
         if (balance > 0.01) {
-           uniqueActiveClients++;
-           totalCarteraBalance += balance;
-           activeClientIds.add(c.id);
-           if (daysOverdue > 0) {
-             overdueLoansCount++;
-           }
-           
-           // Cálculo de Abandono
-           const lastVisitTime = lastVisitMap.get(c.id);
-           let isAbandoned = false;
-           if (!lastVisitTime) {
-               isAbandoned = true;
-           } else {
-               const diffDays = Math.abs(new Date().getTime() - lastVisitTime) / (1000 * 60 * 60 * 24);
-               if (diffDays > 10) isAbandoned = true;
-           }
-           
-           if (isAbandoned) {
-               abandonedClientsCount++;
-           } else if (daysOverdue > 35) {
-               mora35ClientsCount++;
-           } else {
-               sanosClientsCount++;
-           }
+          uniqueActiveClients++;
+          totalCarteraBalance += balance;
+          activeClientIds.add(c.id);
+          if (daysOverdue > 0) overdueLoansCount++;
+
+          const lastVisitTime = lastVisitMap.get(c.id);
+          const isAbandoned = !lastVisitTime || Math.abs(nowMs - lastVisitTime) > TEN_DAYS_MS;
+
+          if (isAbandoned) {
+            abandonedClientsCount++;
+          } else if (daysOverdue > 35) {
+            mora35ClientsCount++;
+          } else {
+            sanosClientsCount++;
+          }
         } else {
-           cancelledClientsCount++;
+          cancelledClientsCount++;
         }
-      });
+      }
 
-      const validLogsToday = logsToday.filter(l => activeClientIds.has(l.clientId || (l as any).client_id));
-      const uniqueClientsVisitedToday = new Set(validLogsToday.map(l => l.clientId || (l as any).client_id)).size;
+      let uniqueClientsVisitedToday = 0;
+      const todayVisitedSet = todayClientsByRecorder.get(uidLower);
+      if (todayVisitedSet) {
+        todayVisitedSet.forEach(cId => {
+          if (activeClientIds.has(cId)) uniqueClientsVisitedToday++;
+        });
+      }
 
-      const validLogsPeriod = logsPeriod.filter(l => activeClientIds.has(l.clientId || (l as any).client_id));
-      const uniqueClientsVisitedPeriod = new Set(validLogsPeriod.map(l => l.clientId || (l as any).client_id)).size;
+      let uniqueClientsVisitedPeriod = 0;
+      const periodVisitedSet = periodClientsByRecorder.get(uidLower);
+      if (periodVisitedSet) {
+        periodVisitedSet.forEach(cId => {
+          if (activeClientIds.has(cId)) uniqueClientsVisitedPeriod++;
+        });
+      }
 
       const financialMoraRate = uniqueActiveClients > 0 ? (overdueLoansCount / uniqueActiveClients) * 100 : 0;
       const routeCompletionRate = uniqueActiveClients > 0 ? (uniqueClientsVisitedPeriod / uniqueActiveClients) * 100 : 0;
       const isRouteCompleted = uniqueActiveClients > 0 && uniqueClientsVisitedPeriod >= uniqueActiveClients;
-      const monthlyStats = calculateMonthlyStats(loansSafe, collectionLogsSafe, new Date().getMonth(), new Date().getFullYear(), user.id);
 
       return {
         id: user.id,
         name: user.name,
         recaudo: recaudoHoy,
         monthlyGoal: totalCarteraBalance,
-        remainingGoal: monthlyStats.remainingBalance,
+        remainingGoal: remainingGoalByCollector.get(uidLower) || 0,
         financialMora: financialMoraRate,
         routeCompletion: routeCompletionRate,
         clientes: uniqueActiveClients,
@@ -420,35 +513,9 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
     if (state.currentUser?.id) {
       const adminIdLower = state.currentUser.id.toLowerCase();
-      const adminLogsToday = logsTodayBase.filter(log => {
-        if (log.deletedAt || (log as any).deleted_at) return false;
-        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-        return logRecordedBy === adminIdLower;
-      });
-
-      const adminRecaudoHoy = adminLogsToday
-        .filter(l => l.type === CollectionLogType.PAYMENT)
-        .reduce((acc, curr) => acc + (curr.amount || 0), 0);
-
-      const adminLogsPeriod = logsPeriodBase.filter(log => {
-        if (log.deletedAt || (log as any).deleted_at) return false;
-        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-        return logRecordedBy === adminIdLower;
-      });
-
-      const adminVisitedToday = new Set(
-        adminLogsToday
-          .filter(l => l.type === CollectionLogType.PAYMENT)
-          .map(l => l.clientId || (l as any).client_id)
-          .filter(Boolean)
-      ).size;
-
-      const adminVisitedPeriod = new Set(
-        adminLogsPeriod
-          .filter(l => l.type === CollectionLogType.PAYMENT)
-          .map(l => l.clientId || (l as any).client_id)
-          .filter(Boolean)
-      ).size;
+      const adminRecaudoHoy = todayRecaudoByRecorder.get(adminIdLower) || 0;
+      const adminVisitedToday = todayPaymentClientsByRecorder.get(adminIdLower)?.size || 0;
+      const adminVisitedPeriod = periodPaymentClientsByRecorder.get(adminIdLower)?.size || 0;
 
       const adminRow = {
         id: `admin-profile-${state.currentUser.id}`,
@@ -475,7 +542,7 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
     }
 
     return collectorRows;
-  }, [visibleCollectors, state.collectionLogs, state.loans, state.clients, state.currentUser?.id, state.currentUser?.name, isAdmin, countryTodayStr, loansOverdueMap, lastVisitMap, visitPeriod]);
+  }, [visibleCollectors, state.collectionLogs, state.loans, state.clients, state.currentUser?.id, state.currentUser?.name, isAdmin, state.settings.country, loansOverdueMap, lastVisitMap, visitPeriod]);
 
 
   // Pre-calcular set de clientes válidos para no sumar data de clientes eliminados u ocultos
@@ -533,13 +600,87 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
     return collectorStats.slice(start, start + ITEMS_PER_PAGE);
   }, [collectorStats, currentPage]);
 
-  // --- RESUMEN SEMANAL (Dom-Sáb) - 3 semanas ---
+  // --- RESUMEN SEMANAL (Dom-Sáb) - 5 semanas (1 sola pasada O(N) con buckets por día) ---
   const weeklyData = useMemo(() => {
     const now = new Date();
     const dayOfWeek = now.getDay();
     const loansSafe = Array.isArray(state.loans) ? state.loans : [];
     const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
     const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+
+    // Ventana completa: desde domingo de hace 4 semanas (00:00) hasta fin de la semana actual (+7 días)
+    const minWeekStart = new Date(now);
+    minWeekStart.setHours(0, 0, 0, 0);
+    minWeekStart.setDate(now.getDate() - dayOfWeek - 4 * 7);
+    const minStartMs = minWeekStart.getTime();
+    const maxEndMs = minStartMs + 35 * 86400000;
+
+    type DayBucket = {
+      recaudo: number;
+      clientIds: Set<string>;
+      renovaciones: number;
+      montoRenovaciones: number;
+      clientesNuevos: number;
+      montoNuevos: number;
+    };
+    const buckets: DayBucket[] = Array.from({ length: 35 }, () => ({
+      recaudo: 0,
+      clientIds: new Set<string>(),
+      renovaciones: 0,
+      montoRenovaciones: 0,
+      clientesNuevos: 0,
+      montoNuevos: 0
+    }));
+
+    const getDayIndex = (isoOrDate: any): number => {
+      if (!isoOrDate) return -1;
+      const ms = Date.parse(isoOrDate);
+      if (isNaN(ms) || ms < minStartMs || ms >= maxEndMs) return -1;
+      const d = new Date(ms);
+      const localMid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const idx = Math.round((localMid - minStartMs) / 86400000);
+      return idx >= 0 && idx < 35 ? idx : -1;
+    };
+
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log || log.deletedAt) continue;
+      if (log.type !== CollectionLogType.PAYMENT) continue;
+      if (log.isOpening || (log as any).is_opening) continue;
+      const idx = getDayIndex(log.date);
+      if (idx === -1) continue;
+      const b = buckets[idx];
+      b.recaudo += (log.amount || 0);
+      const cId = log.clientId || (log as any).client_id;
+      if (cId) b.clientIds.add(cId);
+    }
+
+    for (let i = 0; i < loansSafe.length; i++) {
+      const loan = loansSafe[i];
+      if (!loan || !loan.createdAt) continue;
+      const idx = getDayIndex(loan.createdAt);
+      if (idx === -1) continue;
+      const b = buckets[idx];
+      const val = loan.principal || loan.totalAmount || 0;
+      if (loan.isRenewal) {
+        b.renovaciones++;
+        b.montoRenovaciones += val;
+      } else {
+        b.montoNuevos += val;
+      }
+    }
+
+    for (let i = 0; i < clientsSafe.length; i++) {
+      const c = clientsSafe[i];
+      if (!c || !c.createdAt || c.deletedAt || c.isHidden) continue;
+      const idx = getDayIndex(c.createdAt);
+      if (idx !== -1) buckets[idx].clientesNuevos++;
+    }
+
+    const weekdayFmt = new Intl.DateTimeFormat('es', { weekday: 'short' });
+    const monthFmt = new Intl.DateTimeFormat('es', { month: 'long' });
+    const labels = ['Semana Actual', 'Semana Anterior', 'Hace 2 Semanas', 'Hace 3 Semanas', 'Hace 4 Semanas'];
+    const [tY, tM, tD] = countryTodayStr.split('-').map(Number);
 
     const buildWeek = (weeksAgo: number) => {
       const weekStart = new Date(now);
@@ -548,64 +689,30 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6);
 
+      const baseIdx = (4 - weeksAgo) * 7;
       const days = Array.from({ length: 7 }, (_, i) => {
         const date = new Date(weekStart);
         date.setDate(weekStart.getDate() + i);
-        const nextDate = new Date(date);
-        nextDate.setDate(date.getDate() + 1);
-        const dayLabel = new Intl.DateTimeFormat('es', { weekday: 'short' }).format(date).replace('.', '');
+        const dayLabel = weekdayFmt.format(date).replace('.', '');
         const dateStr = `${date.getDate()}/${date.getMonth() + 1}`;
-        const isToday = getLocalDateStringForCountry(state.settings.country, date) === countryTodayStr;
+        const isToday = date.getFullYear() === tY && (date.getMonth() + 1) === tM && date.getDate() === tD;
         const isFuture = weeksAgo === 0 && date > now && !isToday;
-        const logsDay = logsSafe.filter(log => {
-          if (log.deletedAt) return false;
-          if (log.type !== CollectionLogType.PAYMENT) return false;
-          if (log.isOpening || (log as any).is_opening) return false;
-          const logDate = new Date(log.date);
-          return logDate >= date && logDate < nextDate;
-        });
-        const recaudo = logsDay.reduce((acc, log) => acc + (log.amount || 0), 0);
-        
-        const uniqueClientsDay = new Set(logsDay.map(log => log.clientId || (log as any).client_id));
-        uniqueClientsDay.delete(undefined);
-        const clientesCobrados = uniqueClientsDay.size;
-        const renovacionesList = loansSafe.filter(loan => {
-          if (!loan.createdAt) return false;
-          const loanDate = new Date(loan.createdAt);
-          return loanDate >= date && loanDate < nextDate && !!loan.isRenewal;
-        });
-        const renovaciones = renovacionesList.length;
-        const montoRenovaciones = renovacionesList.reduce((acc, l) => acc + (l.principal || l.totalAmount || 0), 0);
-
-        const nuevosList = loansSafe.filter(loan => {
-          if (!loan.createdAt) return false;
-          const loanDate = new Date(loan.createdAt);
-          return loanDate >= date && loanDate < nextDate && !loan.isRenewal;
-        });
-        const montoNuevos = nuevosList.reduce((acc, l) => acc + (l.principal || l.totalAmount || 0), 0);
-
-        const clientesNuevos = clientsSafe.filter(c => {
-          if (!c.createdAt || c.deletedAt || c.isHidden) return false;
-          const cDate = new Date(c.createdAt);
-          return cDate >= date && cDate < nextDate;
-        }).length;
-        
-        return { 
-          day: dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1), 
-          dateStr, 
-          recaudo, 
-          clientesCobrados,
-          renovaciones, 
-          montoRenovaciones,
-          clientesNuevos, 
-          montoNuevos,
-          isToday, 
-          isFuture 
+        const b = buckets[baseIdx + i];
+        return {
+          day: dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1),
+          dateStr,
+          recaudo: b.recaudo,
+          clientesCobrados: b.clientIds.size,
+          renovaciones: b.renovaciones,
+          montoRenovaciones: b.montoRenovaciones,
+          clientesNuevos: b.clientesNuevos,
+          montoNuevos: b.montoNuevos,
+          isToday,
+          isFuture
         };
       });
 
-      const labels = ['Semana Actual', 'Semana Anterior', 'Hace 2 Semanas', 'Hace 3 Semanas', 'Hace 4 Semanas'];
-      const monthName = new Intl.DateTimeFormat('es', { month: 'long' }).format(weekEnd).toUpperCase();
+      const monthName = monthFmt.format(weekEnd).toUpperCase();
       return {
         label: labels[weeksAgo],
         rangeStr: `${weekStart.getDate()}/${weekStart.getMonth() + 1} – ${weekEnd.getDate()}/${weekEnd.getMonth() + 1}`,
@@ -632,98 +739,103 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
       totalClientesNuevos: current.totalClientesNuevos,
       totalMontoNuevos: current.totalMontoNuevos
     };
-  }, [state.collectionLogs, state.loans, state.clients, state.settings, countryTodayStr]);
+  }, [state.collectionLogs, state.loans, state.clients, countryTodayStr]);
 
-  // --- RECIENTES COBRADORES (Hoy y Ayer) ---
+  // --- RECIENTES COBRADORES (Hoy y Ayer) - 1 sola pasada O(N) ---
   const collectorRecentPayments = useMemo(() => {
-    const todayStr = getLocalDateStringForCountry(state.settings.country, new Date());
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = getLocalDateStringForCountry(state.settings.country, yesterday);
+    const country = state.settings.country;
+    const tz = getTimeZoneForCountry(country);
+    const todayStr = getLocalDateStringForCountry(country, new Date());
+    const [tY, tM, tD] = todayStr.split('-').map(Number);
+
+    const now = new Date();
+    const nowLocal = new Date(now.toLocaleString('en-US', { timeZone: tz }));
+    const tzOffsetMs = now.getTime() - nowLocal.getTime();
+    const todayStartMs = new Date(tY, tM - 1, tD, 0, 0, 0, 0).getTime() + tzOffsetMs;
+    const todayEndMs = todayStartMs + 86400000 - 1;
+    const yesterdayStartMs = todayStartMs - 86400000;
+    const yesterdayEndMs = todayStartMs - 1;
+
+    const fourWeeksAgo = new Date(now);
+    fourWeeksAgo.setHours(0, 0, 0, 0);
+    fourWeeksAgo.setDate(now.getDate() - now.getDay() - 4 * 7);
+    const fourWeeksAgoMs = fourWeeksAgo.getTime();
 
     const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
     const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
+    const loansSafe = Array.isArray(state.loans) ? state.loans : [];
 
-    const getClientName = (log: any) => {
-      if (!log) return null;
-      const cId = log.clientId || (log as any).client_id;
-      const client = clientsSafe.find(c => c.id === cId);
-      if (!client) return 'Desconocido';
-      const parts = client.name.split(' ');
-      return parts.length > 1 ? `${parts[0]} ${parts[1]}` : parts[0];
-    };
+    const clientNameById = new Map<string, string>();
+    for (let i = 0; i < clientsSafe.length; i++) {
+      const c = clientsSafe[i];
+      if (!c) continue;
+      const parts = (c.name || '').split(' ');
+      clientNameById.set(c.id, parts.length > 1 ? `${parts[0]} ${parts[1]}` : (parts[0] || 'Desconocido'));
+    }
+
+    const latestTodayByCol = new Map<string, { log: any; ms: number }>();
+    const latestYesterdayByCol = new Map<string, { log: any; ms: number }>();
+    const recaudo4SemByCol = new Map<string, number>();
+
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log || log.deletedAt || log.type !== CollectionLogType.PAYMENT || log.isOpening || (log as any).is_opening) continue;
+      const logMs = Date.parse(log.date);
+      if (isNaN(logMs)) continue;
+      const recLower = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
+      if (!recLower) continue;
+
+      if (logMs >= fourWeeksAgoMs) {
+        recaudo4SemByCol.set(recLower, (recaudo4SemByCol.get(recLower) || 0) + (log.amount || 0));
+      }
+      if (logMs >= todayStartMs && logMs <= todayEndMs) {
+        const prev = latestTodayByCol.get(recLower);
+        if (!prev || logMs > prev.ms) latestTodayByCol.set(recLower, { log, ms: logMs });
+      } else if (logMs >= yesterdayStartMs && logMs <= yesterdayEndMs) {
+        const prev = latestYesterdayByCol.get(recLower);
+        if (!prev || logMs > prev.ms) latestYesterdayByCol.set(recLower, { log, ms: logMs });
+      }
+    }
+
+    const prestado4SemByCol = new Map<string, number>();
+    for (let i = 0; i < loansSafe.length; i++) {
+      const loan = loansSafe[i];
+      if (!loan || !loan.createdAt) continue;
+      const loanMs = Date.parse(loan.createdAt);
+      if (isNaN(loanMs) || loanMs < fourWeeksAgoMs) continue;
+      const colLower = (loan.collectorId || (loan as any).collector_id)?.toLowerCase();
+      if (!colLower) continue;
+      prestado4SemByCol.set(colLower, (prestado4SemByCol.get(colLower) || 0) + (loan.principal || loan.totalAmount || 0));
+    }
 
     const result = visibleCollectors.map(collector => {
       const uidLower = collector.id.toLowerCase();
-      // Filtrar logs de este cobrador para hoy y ayer
-      const logsToday = logsSafe.filter(log => {
-        if (log.deletedAt) return false;
-        if (log.type !== CollectionLogType.PAYMENT) return false;
-        if (log.isOpening || (log as any).is_opening) return false;
-        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-        if (logRecordedBy !== uidLower) return false;
-        return getLocalDateStringForCountry(state.settings.country, new Date(log.date)) === todayStr;
-      });
-
-      const logsYesterday = logsSafe.filter(log => {
-        if (log.deletedAt) return false;
-        if (log.type !== CollectionLogType.PAYMENT) return false;
-        if (log.isOpening || (log as any).is_opening) return false;
-        const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-        if (logRecordedBy !== uidLower) return false;
-        return getLocalDateStringForCountry(state.settings.country, new Date(log.date)) === yesterdayStr;
-      });
-
-      // Ordenar descendente para obtener el más reciente de cada día
-      const latestToday = [...logsToday].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
-      const latestYesterday = [...logsYesterday].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
-
-      // Calcular Ganancia Neta de 4 Semanas para este cobrador
-      const now = new Date();
-      const dayOfWeek = now.getDay();
-      const fourWeeksAgo = new Date(now);
-      fourWeeksAgo.setHours(0, 0, 0, 0);
-      fourWeeksAgo.setDate(now.getDate() - dayOfWeek - 4 * 7);
-
-      const recaudo4Sem = logsSafe
-        .filter(log => {
-          if (log.deletedAt || log.type !== CollectionLogType.PAYMENT || log.isOpening || (log as any).is_opening) return false;
-          const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-          if (logRecordedBy !== uidLower) return false;
-          return new Date(log.date) >= fourWeeksAgo;
-        })
-        .reduce((acc, log) => acc + (log.amount || 0), 0);
-
-      const loansSafe = Array.isArray(state.loans) ? state.loans : [];
-      
-      const prestado4Sem = loansSafe
-        .filter(loan => {
-          if (!loan.createdAt) return false;
-          const loanCollectorId = (loan.collectorId || (loan as any).collector_id)?.toLowerCase();
-          if (loanCollectorId !== uidLower) return false;
-          return new Date(loan.createdAt) >= fourWeeksAgo;
-        })
-        .reduce((acc, loan) => acc + (loan.principal || loan.totalAmount || 0), 0);
-
+      const latestToday = latestTodayByCol.get(uidLower)?.log;
+      const latestYesterday = latestYesterdayByCol.get(uidLower)?.log;
+      const recaudo4Sem = recaudo4SemByCol.get(uidLower) || 0;
+      const prestado4Sem = prestado4SemByCol.get(uidLower) || 0;
       const ganancia4Sem = recaudo4Sem - prestado4Sem;
+
+      const todayCid = latestToday ? (latestToday.clientId || (latestToday as any).client_id) : null;
+      const yestCid = latestYesterday ? (latestYesterday.clientId || (latestYesterday as any).client_id) : null;
 
       return {
         id: collector.id,
         name: collector.name || collector.username || 'Cobrador',
         todayAmount: latestToday ? latestToday.amount : null,
         todayIsVirtual: latestToday ? (latestToday.isVirtual || (latestToday as any).is_virtual || false) : false,
-        todayTimeStr: latestToday ? formatLocalTime(latestToday.date, state.settings.country) : null,
-        todayClient: getClientName(latestToday),
+        todayTimeStr: latestToday ? formatLocalTime(latestToday.date, country) : null,
+        todayClient: latestToday ? (clientNameById.get(todayCid) || 'Desconocido') : null,
         yesterdayAmount: latestYesterday ? latestYesterday.amount : null,
         yesterdayIsVirtual: latestYesterday ? (latestYesterday.isVirtual || (latestYesterday as any).is_virtual || false) : false,
-        yesterdayTimeStr: latestYesterday ? formatLocalTime(latestYesterday.date, state.settings.country) : null,
-        yesterdayClient: getClientName(latestYesterday),
+        yesterdayTimeStr: latestYesterday ? formatLocalTime(latestYesterday.date, country) : null,
+        yesterdayClient: latestYesterday ? (clientNameById.get(yestCid) || 'Desconocido') : null,
         ganancia4Sem,
       };
     });
 
     return result.filter(r => r.todayAmount !== null || r.yesterdayAmount !== null || r.ganancia4Sem !== 0);
-  }, [state.collectionLogs, state.clients, visibleCollectors, state.settings]);
+  }, [state.collectionLogs, state.clients, state.loans, visibleCollectors, state.settings.country]);
 
   // --- LÓGICA AUDITOR GENERAL ---
   const [auditCollector, setAuditCollector] = useState<string>('all');
@@ -759,210 +871,192 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
   const auditMetrics = useMemo(() => {
     const [sYear, sMonth, sDay] = auditStartDate.split('-').map(Number);
-    const start = new Date(sYear, sMonth - 1, sDay, 0, 0, 0, 0);
+    const startMs = new Date(sYear, sMonth - 1, sDay, 0, 0, 0, 0).getTime();
     const [eYear, eMonth, eDay] = auditEndDate.split('-').map(Number);
-    const end = new Date(eYear, eMonth - 1, eDay, 23, 59, 59, 999);
+    const endMs = new Date(eYear, eMonth - 1, eDay, 23, 59, 59, 999).getTime();
 
-    const logs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => {
-      const logDate = new Date(log.date);
-      const matchesDate = logDate >= start && logDate <= end;
-      if (!matchesDate) return false;
+    const duration = endMs - startMs;
+    const prevEndMs = startMs - 1;
+    const prevStartMs = prevEndMs - duration;
 
-      // Si se filtra por un cobrador específico, mantener el filtro
-      if (auditCollector !== 'all') {
+    const currentWeekStart = new Date();
+    const dayOfWeek = currentWeekStart.getDay() || 7;
+    currentWeekStart.setHours(0, 0, 0, 0);
+    currentWeekStart.setDate(currentWeekStart.getDate() - (dayOfWeek - 1));
+    const currentWeekStartMs = currentWeekStart.getTime();
+    const currentWeekEnd = new Date(currentWeekStart);
+    currentWeekEnd.setDate(currentWeekEnd.getDate() + 5);
+    currentWeekEnd.setHours(23, 59, 59, 999);
+    const currentWeekEndMs = currentWeekEnd.getTime();
+
+    const currentYear = new Date().getFullYear();
+    const auditCollectorLower = auditCollector.toLowerCase();
+    const filterByCol = auditCollector !== 'all';
+    const logsSafe = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    const loansSafe = Array.isArray(state.loans) ? state.loans : [];
+    const clientsSafe = Array.isArray(state.clients) ? state.clients : [];
+
+    const logs: typeof logsSafe = [];
+    let totalRevenue = 0;
+    const activeClientsSet = new Set<string>();
+    const paidClientIds = new Set<string>();
+    let previousRevenue = 0;
+    const dailyRevenueMap = new Map<string, number>();
+    const logsByWeek = new Map<string, number>();
+    const logsByMonth = new Array(12).fill(0);
+
+    const weekdayFmt = new Intl.DateTimeFormat(state.settings.language || 'es', { weekday: 'short' });
+
+    for (let i = 0; i < logsSafe.length; i++) {
+      const log = logsSafe[i];
+      if (!log) continue;
+      const logMs = Date.parse(log.date);
+      if (isNaN(logMs)) continue;
+
+      if (filterByCol) {
         const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-        return logRecordedBy === auditCollector.toLowerCase();
+        if (logRecordedBy !== auditCollectorLower) continue;
       }
 
-      // Si es 'todos', no filtrar por visibleCollectors, sino mostrar lo que ya viene filtrado por App.tsx (sucursal)
-      return true;
-    });
+      const isPayment = log.type === CollectionLogType.PAYMENT;
 
-    const totalRevenue = logs.filter(l => l.type === CollectionLogType.PAYMENT).reduce((acc, l) => acc + (l.amount || 0), 0);
-    const activeClientsSet = new Set(logs.map(l => l.clientId || (l as any).client_id));
+      if (logMs >= startMs && logMs <= endMs) {
+        logs.push(log);
+        const cId = log.clientId || (log as any).client_id;
+        if (cId) activeClientsSet.add(cId);
+        if (isPayment) {
+          totalRevenue += (log.amount || 0);
+          if (cId) paidClientIds.add(cId);
+
+          const d = new Date(logMs);
+          const day = d.getDay() || 7;
+          if (day !== 1) d.setHours(-24 * (day - 1));
+          const weekKey = `${d.getDate()}/${d.getMonth() + 1}`;
+          logsByWeek.set(weekKey, (logsByWeek.get(weekKey) || 0) + (log.amount || 0));
+        }
+      }
+
+      if (isPayment) {
+        if (logMs >= prevStartMs && logMs <= prevEndMs) {
+          previousRevenue += (log.amount || 0);
+        }
+        if (logMs >= currentWeekStartMs && logMs <= currentWeekEndMs) {
+          const dayKey = weekdayFmt.format(new Date(logMs)).replace('.', '').toLowerCase();
+          dailyRevenueMap.set(dayKey, (dailyRevenueMap.get(dayKey) || 0) + (log.amount || 0));
+        }
+        const dYear = new Date(logMs);
+        if (dYear.getFullYear() === currentYear) {
+          logsByMonth[dYear.getMonth()] += (log.amount || 0);
+        }
+      }
+    }
+
     const activeClients = activeClientsSet.size;
 
-    // Clientes nuevos en el periodo
-    const newClients = (Array.isArray(state.clients) ? state.clients : []).filter(c => {
-      const cDate = new Date(c.createdAt);
-      const isNew = cDate >= start && cDate <= end;
-      if (!isNew) return false;
-      // Si filtramos por cobrador, verificar si tiene prestamos con ese cobrador (aproximación)
-      if (auditCollector !== 'all') {
-        const hasLoanWithColl = (Array.isArray(state.loans) ? state.loans : []).some(l =>
-          (l.clientId || (l as any).client_id) === c.id &&
-          (l.collectorId || (l as any).collector_id)?.toLowerCase() === auditCollector.toLowerCase()
-        );
-        return hasLoanWithColl;
+    // Pre-indexar préstamos relevantes y clientes con préstamo de este cobrador en 1 sola pasada O(L)
+    const relevantLoanByClientId = new Map<string, any>();
+    const clientIdsWithCollector = new Set<string>();
+    for (let i = 0; i < loansSafe.length; i++) {
+      const l = loansSafe[i];
+      if (!l) continue;
+      const cId = l.clientId || (l as any).client_id;
+      if (!cId) continue;
+      const lCollectorLower = (l.collectorId || (l as any).collector_id)?.toLowerCase();
+      if (filterByCol && lCollectorLower === auditCollectorLower) {
+        clientIdsWithCollector.add(cId);
       }
-      return true;
-    }).length;
+      if (l.status === LoanStatus.ACTIVE && (!filterByCol || lCollectorLower === auditCollectorLower)) {
+        if (!relevantLoanByClientId.has(cId)) {
+          relevantLoanByClientId.set(cId, l);
+        }
+      }
+    }
 
-    // Comparativa con periodo anterior (Lógica de Tendencia DIARIA/PERIODICA)
-    // Calculamos el rango del periodo anterior con la misma duración
-    const duration = end.getTime() - start.getTime();
-    const prevEnd = new Date(start.getTime() - 1);
-    const prevStart = new Date(prevEnd.getTime() - duration);
+    let newClients = 0;
+    const clientsWithoutPayment: {
+      id: string; name: string; phone: string;
+      lastPaymentDate: string | null; lastPaymentAmount: number;
+      daysOverdue: number; balance: number;
+    }[] = [];
 
-    const previousLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => {
-      const logDate = new Date(log.date);
-      const matchesDate = logDate >= prevStart && logDate <= prevEnd;
-      if (!matchesDate) return false;
-      if (log.type !== CollectionLogType.PAYMENT) return false;
-      if (auditCollector === 'all') return true;
-      const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-      return logRecordedBy === auditCollector.toLowerCase();
-    });
+    for (let i = 0; i < clientsSafe.length; i++) {
+      const c = clientsSafe[i];
+      if (!c) continue;
+      if (c.createdAt) {
+        const cMs = Date.parse(c.createdAt);
+        if (!isNaN(cMs) && cMs >= startMs && cMs <= endMs) {
+          if (!filterByCol || clientIdsWithCollector.has(c.id)) {
+            newClients++;
+          }
+        }
+      }
 
-    const previousRevenue = previousLogs.reduce((acc, l) => acc + (l.amount || 0), 0);
+      if (relevantLoanByClientId.has(c.id) && !paidClientIds.has(c.id)) {
+        const loan = relevantLoanByClientId.get(c.id);
+        const daysOverdue = loan ? (loansOverdueMap.get(loan.id) || 0) : 0;
+        if (daysOverdue > 10) {
+          const clientLogs = loan ? (paymentLogsByLoanId.get(loan.id) || []) : [];
+          let lastPayment: any = null;
+          let lastPaymentMs = -1;
+          for (let j = 0; j < clientLogs.length; j++) {
+            const pMs = Date.parse(clientLogs[j].date);
+            if (!isNaN(pMs) && pMs > lastPaymentMs) {
+              lastPaymentMs = pMs;
+              lastPayment = clientLogs[j];
+            }
+          }
+          const totalAmt = loan ? (Number(loan.totalAmount) || 0) : 0;
+          const paidAmt = loan ? (logsByLoanId.get(loan.id) || 0) : 0;
+          clientsWithoutPayment.push({
+            id: c.id,
+            name: c.name,
+            phone: c.phone,
+            lastPaymentDate: lastPayment ? lastPayment.date : null,
+            lastPaymentAmount: lastPayment ? (Number(lastPayment.amount) || 0) : 0,
+            daysOverdue,
+            balance: totalAmt - paidAmt
+          });
+        }
+      }
+    }
+    clientsWithoutPayment.sort((a, b) => b.daysOverdue - a.daysOverdue);
 
-    // TENDENCIA: Solo "Aumentó" si supera estrictamente al periodo anterior.
-    // Si es igual o menor -> Disminuyó o Se Mantiene.
-    // User Request: "solo cuando el monto pase lo cobrado lo del dia anterior este diga aumento"
     let revenueTrend: 'up' | 'down' | 'equal' = 'equal';
     if (totalRevenue > previousRevenue) revenueTrend = 'up';
     else if (totalRevenue < previousRevenue) revenueTrend = 'down';
-    else revenueTrend = 'equal'; // 0 vs 0, or exact match
 
-    const revenueIncreased = totalRevenue > previousRevenue; // Deprecated but kept for compatibility if needed internally
+    const revenueIncreased = totalRevenue > previousRevenue;
     const clientsIncreased = newClients > 0;
 
-    // Daily Revenue for Graph (ALWAYS CURRENT WEEK: Mon-Sat)
-    const currentWeekStart = new Date();
-    const dayOfWeek = currentWeekStart.getDay() || 7; // 1=Mon ... 7=Sun
-    currentWeekStart.setHours(0, 0, 0, 0);
-    currentWeekStart.setDate(currentWeekStart.getDate() - (dayOfWeek - 1)); // Go to Monday
-
-    const currentWeekEnd = new Date(currentWeekStart);
-    currentWeekEnd.setDate(currentWeekEnd.getDate() + 5); // Go to Saturday
-    currentWeekEnd.setHours(23, 59, 59, 999);
-
-    const currentWeekLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(log => {
-      const logDate = new Date(log.date);
-      const matchesDate = logDate >= currentWeekStart && logDate <= currentWeekEnd;
-      if (!matchesDate) return false;
-      if (log.type !== CollectionLogType.PAYMENT) return false;
-      if (auditCollector === 'all') return true;
-
-      // FILTRO ESTRICTO: Solo mostrar pagos realizados por este usuario
-      const logRecordedBy = (log.recordedBy || (log as any).recorded_by)?.toLowerCase();
-      return logRecordedBy === auditCollector.toLowerCase();
-    });
-
-    const dailyRevenueMap = new Map<string, number>();
-    currentWeekLogs.forEach(l => {
-      // Normalizar día
-      const d = new Intl.DateTimeFormat(state.settings.language || 'es', { weekday: 'short' }).format(new Date(l.date)).replace('.', '').toLowerCase();
-      dailyRevenueMap.set(d, (dailyRevenueMap.get(d) || 0) + (l.amount || 0));
-    });
-
     const daysOrder = Array.from({ length: 6 }, (_, i) => {
-      const date = new Date(2023, 0, i + 2); // 2023-01-02 is Monday
-      return new Intl.DateTimeFormat(state.settings.language || 'es', { weekday: 'short' }).format(date).replace('.', '').toLowerCase();
+      const date = new Date(2023, 0, i + 2);
+      return weekdayFmt.format(date).replace('.', '').toLowerCase();
     });
+    const dailyRevenueKeys = Array.from(dailyRevenueMap.keys());
     const dailyRevenue = daysOrder.map(day => {
-      // Buscar keys que empiecen con el día (por si acaso 'miércoles' vs 'mié')
-      const key = Array.from(dailyRevenueMap.keys()).find(k => k.startsWith(day));
+      const key = dailyRevenueKeys.find(k => k.startsWith(day));
       return {
         day: day.charAt(0).toUpperCase() + day.slice(1),
         amount: key ? dailyRevenueMap.get(key) || 0 : 0
       };
     });
 
-    // --- LÓGICA EXTENDIDA: Clientes Sin Pago y Tendencias ---
-
-    // 1. Clientes Sin Pago (Clientes activos del cobrador que NO pagaron en el periodo)
-    const relevantLoans = (Array.isArray(state.loans) ? state.loans : []).filter(l => {
-      if (l.status !== LoanStatus.ACTIVE) return false;
-      if (auditCollector === 'all') return true;
-      const lCollectorId = (l.collectorId || (l as any).collector_id)?.toLowerCase();
-      return lCollectorId === auditCollector.toLowerCase();
-    });
-    const relevantClientIds = new Set(relevantLoans.map(l => l.clientId || (l as any).client_id));
-    const paidClientIds = new Set(logs.filter(l => l.type === CollectionLogType.PAYMENT).map(l => l.clientId || (l as any).client_id));
-
-    const clientsWithoutPayment = (Array.isArray(state.clients) ? state.clients : [])
-      .filter(c => relevantClientIds.has(c.id) && !paidClientIds.has(c.id))
-      .map(c => {
-        // Find active loan for this client and collector
-        const loan = relevantLoans.find(l => (l.clientId || (l as any).client_id) === c.id);
-
-        // Find VERY last payment (lifetime) or return null
-        const clientLogs = loan ? (paymentLogsByLoanId.get(loan.id) || []) : [];
-        const lastPayment = clientLogs.length > 0 ? clientLogs.slice().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0] : null;
-
-        // Calculate overdue days
-        const daysOverdue = loan ? (loansOverdueMap.get(loan.id) || 0) : 0;
-
-        // Calculate current balance (Sanitized)
-        const totalAmt = loan ? (Number(loan.totalAmount) || 0) : 0;
-        const paidAmt = loan ? (logsByLoanId.get(loan.id) || 0) : 0;
-        const balance = totalAmt - paidAmt;
-
-        return {
-          id: c.id,
-          name: c.name,
-          phone: c.phone,
-          lastPaymentDate: lastPayment ? lastPayment.date : null,
-          lastPaymentAmount: lastPayment ? (Number(lastPayment.amount) || 0) : 0,
-          daysOverdue,
-          balance
-        };
-      })
-      .filter(c => c.daysOverdue > 10) // Filter: Only show clients > 10 days overdue
-      .sort((a, b) => b.daysOverdue - a.daysOverdue); // Sort by most overdue first
-
-    // 2. Evolución Semanal (Dentro del rango seleccionado)
-    const logsByWeek = new Map<string, number>();
-    logs.filter(l => l.type === CollectionLogType.PAYMENT).forEach(l => {
-      const d = new Date(l.date);
-      // Obtener lunes de la semana
-      const day = d.getDay() || 7;
-      if (day !== 1) d.setHours(-24 * (day - 1));
-      const weekKey = `${d.getDate()}/${d.getMonth() + 1}`; // Ej: 2/2, 9/2
-      logsByWeek.set(weekKey, (logsByWeek.get(weekKey) || 0) + (l.amount || 0));
-    });
-    // Ordenar por fecha (las keys ya deberían salir en orden si logs está ordenado, pero mejor asegurar)
     const weeklyRevenue = Array.from(logsByWeek.entries())
       .map(([label, amount]) => ({ label, amount }))
-      // Orden simplificado por parsing de fecha
       .sort((a, b) => {
         const [d1, m1] = a.label.split('/').map(Number);
         const [d2, m2] = b.label.split('/').map(Number);
         return (m1 * 31 + d1) - (m2 * 31 + d2);
       });
 
-    // 3. Evolución Mensual (Contexto Anual - Ene a Dic del año actual)
-    const currentYear = new Date().getFullYear();
-    const allCollectorLogs = (Array.isArray(state.collectionLogs) ? state.collectionLogs : []).filter(l => {
-      if (l.type !== CollectionLogType.PAYMENT) return false;
-      const d = new Date(l.date);
-      if (d.getFullYear() !== currentYear) return false;
-
-      if (auditCollector === 'all') return true;
-
-      // FILTRO ESTRICTO: Solo mostrar pagos realizados por este usuario
-      const logRecordedBy = (l.recordedBy || (l as any).recorded_by)?.toLowerCase();
-      return logRecordedBy === auditCollector.toLowerCase();
+    const monthFmt = new Intl.DateTimeFormat(state.settings.language || 'es', { month: 'short' });
+    const monthlyRevenue = Array.from({ length: 12 }, (_, i) => {
+      const m = monthFmt.format(new Date(2023, i, 1)).replace('.', '');
+      return { label: m.charAt(0).toUpperCase() + m.slice(1), amount: logsByMonth[i] };
     });
 
-    const months = Array.from({ length: 12 }, (_, i) => {
-      const date = new Date(2023, i, 1);
-      const m = new Intl.DateTimeFormat(state.settings.language || 'es', { month: 'short' }).format(date).replace('.', '');
-      return m.charAt(0).toUpperCase() + m.slice(1);
-    });
-    const logsByMonth = new Array(12).fill(0);
-    allCollectorLogs.forEach(l => {
-      const m = new Date(l.date).getMonth();
-      logsByMonth[m] += (l.amount || 0);
-    });
-    const monthlyRevenue = months.map((m, i) => ({ label: m, amount: logsByMonth[i] }));
-
-    // Efficiency (Recaudo / (ActiveClients * avg ticket?)) - Mock formula for visual
     const efficiency = activeClients > 0 ? Math.min(100, Math.round((totalRevenue / (activeClients * 10000)) * 100)) : 0;
-
-    // Verdict based on Coverage %
-    const totalClients = relevantClientIds.size;
+    const totalClients = relevantLoanByClientId.size;
     const coveragePct = totalClients > 0 ? (activeClients / totalClients) * 100 : 0;
 
     let verdict: string = 'MALO';
@@ -970,15 +1064,14 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
     else if (coveragePct >= 51) verdict = 'BUENO';
     else if (coveragePct >= 43) verdict = 'MEDIANAMENTE BUENO';
     else if (coveragePct >= 31) verdict = 'MEDIANAMENTE MALO';
-    else verdict = 'MALO'; // < 31% (covers 0-30)
 
     return {
       totalRevenue, activeClients, newClients, efficiency, dailyRevenue,
       revenueIncreased, revenueTrend, clientsIncreased, verdict, logs,
       clientsWithoutPayment, weeklyRevenue, monthlyRevenue,
-      totalClients: relevantClientIds.size
+      totalClients
     };
-  }, [auditCollector, auditStartDate, auditEndDate, state.collectionLogs, state.loans, state.clients]);
+  }, [auditCollector, auditStartDate, auditEndDate, state.collectionLogs, state.loans, state.clients, loansOverdueMap, paymentLogsByLoanId, logsByLoanId, state.settings.language]);
 
   const handleGenerateAuditPDF = async () => {
     const { generateAuditPDF } = await import('../utils/auditReportGenerator');
