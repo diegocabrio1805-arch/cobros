@@ -411,10 +411,17 @@ const App: React.FC = () => {
                 </button>
               </div>
               <button 
-                onClick={handleLogout} 
-                className="col-span-2 flex items-center justify-center gap-3 p-4 mt-2 rounded-2xl bg-red-50 text-red-600 border border-red-100 font-black uppercase text-[10px] tracking-widest"
+                onClick={handleLogout}
+                disabled={queueLength > 0}
+                title={queueLength > 0 ? 'Espera a que se suban los pagos pendientes antes de cerrar sesión' : undefined}
+                className={`col-span-2 flex items-center justify-center gap-3 p-4 mt-2 rounded-2xl border font-black uppercase text-[10px] tracking-widest transition-all ${
+                  queueLength > 0
+                    ? 'bg-amber-50 text-amber-700 border-amber-200 opacity-80 cursor-not-allowed'
+                    : 'bg-red-50 text-red-600 border-red-100'
+                }`}
               >
-                <i className="fa-solid fa-power-off"></i> CERRAR SESIÓN
+                <i className={`fa-solid ${queueLength > 0 ? 'fa-lock' : 'fa-power-off'}`}></i>
+                {queueLength > 0 ? `BLOQUEADO (${queueLength} SIN SUBIR)` : 'CERRAR SESIÓN'}
               </button>
               <MobileOrdersWidget state={filteredState} onCloseMenu={() => setIsMobileMenuOpen(false)} />
             </div>
@@ -434,6 +441,7 @@ const App: React.FC = () => {
           state={filteredState}
           isSyncing={isSyncing}
           isFullSyncing={isFullSyncing}
+          queueLength={queueLength}
         />
 
         <main className={`flex-1 ${activeTab === 'reports' ? 'p-0' : 'p-2 md:p-8'} mobile-scroll-container`}>

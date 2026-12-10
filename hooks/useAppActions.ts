@@ -95,17 +95,14 @@ export const useAppActions = (
     // A04 OWASP: Logout Shield - Prevenir fuga de datos y pérdida de dinero
     try {
       const localforage = (await import('localforage')).default;
-      let syncQueueData = await localforage.getItem<string>('syncQueue'); // FIX: Leer de localforage, no de localStorage
-      if (!syncQueueData) {
-         // Fallback por si acaso quedó algo en localStorage
-         syncQueueData = localStorage.getItem('syncQueue');
-      }
-      if (syncQueueData) {
-        const queue = typeof syncQueueData === 'string' ? JSON.parse(syncQueueData) : syncQueueData;
-        if (Array.isArray(queue) && queue.length > 0) {
-          alert("🛑 ALERTA DE SEGURIDAD 🛑\n\nNo puedes cerrar sesión. Tienes cobros o pedidos sin subir al servidor. Conéctate a internet y espera a que sincronice primero para evitar pérdida de dinero.");
-          return; // Aborta el logout
-        }
+      const forageRaw = await localforage.getItem<any>('syncQueue');
+      const forageQueue = Array.isArray(forageRaw) ? forageRaw : (typeof forageRaw === 'string' ? JSON.parse(forageRaw) : []);
+      const lsRaw = localStorage.getItem('syncQueue');
+      const lsQueue = lsRaw ? JSON.parse(lsRaw) : [];
+      const totalPending = (Array.isArray(forageQueue) ? forageQueue.length : 0) + (Array.isArray(lsQueue) ? lsQueue.length : 0);
+      if (totalPending > 0) {
+        alert("🛑 ALERTA DE SEGURIDAD 🛑\n\nNo puedes cerrar sesión. Tienes cobros o pedidos sin subir al servidor. Conéctate a internet y espera a que sincronice primero para evitar pérdida de dinero.");
+        return; // Aborta el logout
       }
     } catch (e) {
       console.warn("[AppSec] Error validando syncQueue durante logout", e);

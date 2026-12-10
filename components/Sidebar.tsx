@@ -42,9 +42,10 @@ interface SidebarProps {
   state: AppState;
   isSyncing?: boolean;
   isFullSyncing?: boolean;
+  queueLength?: number;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, user, state, isSyncing, isFullSyncing }) => {
+const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, user, state, isSyncing, isFullSyncing, queueLength = 0 }) => {
   const isAdmin = user.role === Role.ADMIN;
   const isManager = user.role === Role.MANAGER;
   const isPowerUser = isAdmin || isManager;
@@ -206,10 +207,16 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
 
         <button
           onClick={onLogout}
-          className="w-full flex items-center gap-4 px-5 py-4 mt-4 rounded-md text-[10px] font-black text-rose-400 hover:bg-rose-500/10 transition-colors uppercase tracking-[0.2em]"
+          disabled={queueLength > 0}
+          title={queueLength > 0 ? 'Tienes cobros o cambios pendientes de subir al servidor. Conéctate a internet y espera a que sincronice.' : undefined}
+          className={`w-full flex items-center gap-4 px-5 py-4 mt-4 rounded-md text-[10px] font-black transition-colors uppercase tracking-[0.2em] ${
+            queueLength > 0
+              ? 'text-amber-400 bg-amber-500/10 border border-amber-500/20 cursor-not-allowed opacity-80'
+              : 'text-rose-400 hover:bg-rose-500/10'
+          }`}
         >
-          <i className="fa-solid fa-power-off text-lg"></i>
-          {t.logout}
+          <i className={`fa-solid ${queueLength > 0 ? 'fa-lock' : 'fa-power-off'} text-lg`}></i>
+          {queueLength > 0 ? `BLOQUEADO (${queueLength} SIN SUBIR)` : t.logout}
         </button>
       </div>
     </div>
