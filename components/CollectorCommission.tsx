@@ -2174,7 +2174,7 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
                 <button
                   onClick={handleExportAuditPDF}
                   disabled={isGeneratingAuditPDF || !auditLogs.length}
-                  className={`px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white rounded-md font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2.5 w-full md:w-auto ${(isGeneratingAuditPDF || !auditLogs.length) ? 'opacity-50 cursor-wait' : ''}`}
+                  className={`flex md:hidden px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white rounded-md font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all items-center justify-center gap-2.5 w-full ${(isGeneratingAuditPDF || !auditLogs.length) ? 'opacity-50 cursor-wait' : ''}`}
                 >
                   {isGeneratingAuditPDF ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-file-pdf text-lg"></i>} EXPORTAR PDF
                 </button>
