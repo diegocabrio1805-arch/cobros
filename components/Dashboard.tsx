@@ -1,5 +1,4 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { CURRENT_VERSION_ID } from '../hooks/useAppInitialization';
 import { AppState, CollectionLogType, Role, LoanStatus, PaymentStatus, SimulatedOrder } from '../types';
 import { formatDate, formatDateWithDay, formatCurrency, getLocalDateStringForCountry, getDaysOverdue, calculateTotalPaidFromLogs, formatLocalDate, formatLocalTime, getTimeZoneForCountry } from '../utils/helpers';
 import { getFinancialInsights } from '../services/geminiService';
@@ -1161,23 +1160,7 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
   return (
     <div className="space-y-6 animate-fadeIn pb-24 max-w-[1600px] mx-auto px-4 md:px-0">
       {/* CABECERA SUPERIOR - Premium Glassmorphism */}
-      <div className="flex flex-col xl:flex-row justify-between items-center gap-4 glass-card p-6 rounded-md border-white/40 relative z-[100]">
-        <div className="flex items-center gap-4 shrink-0">
-          <div className="w-12 h-12 premium-gradient rounded-md flex items-center justify-center shadow-xl shadow-emerald-500/20 transition-transform">
-             <i className="fa-solid fa-chart-pie text-xl text-white"></i>
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 uppercase tracking-tight leading-none">{t.title ? t.title.split(' ')[0] : 'Resumen'} <span className="text-emerald-500">{t.title ? t.title.split(' ').slice(1).join(' ') : 'Operativo'}</span></h2>
-            <div className="flex items-center gap-2 mt-1.5">
-              <span className="text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded-full font-bold tracking-wider uppercase">Sistema Core v{CURRENT_VERSION_ID}</span>
-              <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full font-bold tracking-wider uppercase flex items-center gap-1.5">
-                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-                En Vivo
-              </span>
-            </div>
-          </div>
-        </div>
-
+      <div className="flex flex-col xl:flex-row justify-between items-center gap-4 glass-card p-4 md:p-5 rounded-md border-white/40 relative z-[100]">
         <WeatherWidget />
 
         <div className="flex flex-col gap-2 shrink-0">
