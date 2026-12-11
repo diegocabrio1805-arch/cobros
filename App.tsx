@@ -422,16 +422,16 @@ const App: React.FC = () => {
               </div>
               <button 
                 onClick={handleLogout}
-                disabled={queueLength > 0}
-                title={queueLength > 0 ? 'Espera a que se suban los pagos pendientes antes de cerrar sesión' : undefined}
+                disabled={!isOnline || queueLength > 0}
+                title={!isOnline ? 'Sin conexión a internet: no puedes cerrar sesión hasta volver a conectarte' : (queueLength > 0 ? 'Espera a que se suban los pagos pendientes antes de cerrar sesión' : undefined)}
                 className={`col-span-2 flex items-center justify-center gap-3 p-4 mt-2 rounded-2xl border font-black uppercase text-[10px] tracking-widest transition-all ${
-                  queueLength > 0
-                    ? 'bg-amber-50 text-amber-700 border-amber-200 opacity-80 cursor-not-allowed'
+                  (!isOnline || queueLength > 0)
+                    ? 'bg-amber-50 text-amber-700 border-amber-200 opacity-85 cursor-not-allowed'
                     : 'bg-gradient-to-b from-red-500 via-red-700 to-red-950 hover:from-red-400 hover:via-red-600 hover:to-red-900 text-white border-red-300/40 shadow-lg shadow-red-950/40 active:scale-95'
                 }`}
               >
-                <i className={`fa-solid ${queueLength > 0 ? 'fa-lock' : 'fa-power-off'}`}></i>
-                {queueLength > 0 ? `BLOQUEADO (${queueLength} SIN SUBIR)` : 'CERRAR SESIÓN'}
+                <i className={`fa-solid ${(!isOnline || queueLength > 0) ? 'fa-lock' : 'fa-power-off'}`}></i>
+                {queueLength > 0 ? `BLOQUEADO (${queueLength} SIN SUBIR)` : (!isOnline ? 'BLOQUEADO (SIN INTERNET)' : 'CERRAR SESIÓN')}
               </button>
               <MobileOrdersWidget state={filteredState} onCloseMenu={() => setIsMobileMenuOpen(false)} />
             </div>

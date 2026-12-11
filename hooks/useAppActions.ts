@@ -92,7 +92,11 @@ export const useAppActions = (
   };
 
   const handleLogout = async () => {
-    // A04 OWASP: Logout Shield - Prevenir fuga de datos y pérdida de dinero
+    // A04 OWASP: Logout Shield - Bloquear cierre de sesión sin internet o con cobros pendientes
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      alert("🛑 ALERTA DE SEGURIDAD 🛑\n\nNo puedes cerrar sesión sin conexión a internet. Conéctate primero para evitar pérdida de datos o quedar sin acceso.");
+      return;
+    }
     try {
       const localforage = (await import('localforage')).default;
       const forageRaw = await localforage.getItem<any>('syncQueue');

@@ -212,16 +212,16 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
 
         <button
           onClick={onLogout}
-          disabled={queueLength > 0}
-          title={queueLength > 0 ? 'Tienes cobros o cambios pendientes de subir al servidor. Conéctate a internet y espera a que sincronice.' : undefined}
+          disabled={!isOnline || queueLength > 0}
+          title={!isOnline ? 'Sin conexión a internet: no puedes cerrar sesión hasta volver a conectarte.' : (queueLength > 0 ? 'Tienes cobros o cambios pendientes de subir al servidor. Conéctate a internet y espera a que sincronice.' : undefined)}
           className={`w-full flex items-center justify-center gap-3 px-5 py-3.5 mt-4 rounded-md text-[10px] font-black transition-all uppercase tracking-[0.2em] border ${
-            queueLength > 0
+            (!isOnline || queueLength > 0)
               ? 'text-amber-200 bg-amber-500/20 border-amber-300/40 cursor-not-allowed opacity-85'
               : 'bg-gradient-to-b from-red-500 via-red-700 to-red-950 hover:from-red-400 hover:via-red-600 hover:to-red-900 text-white border-red-300/40 shadow-lg shadow-red-950/40 active:scale-95'
           }`}
         >
-          <i className={`fa-solid ${queueLength > 0 ? 'fa-lock' : 'fa-power-off'} text-lg`}></i>
-          {queueLength > 0 ? `BLOQUEADO (${queueLength} SIN SUBIR)` : t.logout}
+          <i className={`fa-solid ${(!isOnline || queueLength > 0) ? 'fa-lock' : 'fa-power-off'} text-lg`}></i>
+          {queueLength > 0 ? `BLOQUEADO (${queueLength} SIN SUBIR)` : (!isOnline ? 'BLOQUEADO (SIN INTERNET)' : t.logout)}
         </button>
       </div>
     </div>
