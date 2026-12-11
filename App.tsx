@@ -282,21 +282,18 @@ const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex flex-col items-end leading-tight">
-              <div className="flex items-center gap-1.5">
-                <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-sky-400 animate-pulse shadow-[0_0_6px_rgba(56,189,248,0.8)]' : 'bg-red-400'}`}></div>
-                <span className={`text-[8px] font-black uppercase tracking-widest ${isOnline ? 'text-sky-300' : 'text-red-300'}`}>
-                  {isOnline ? 'Conectado' : 'Sin Internet'}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                {queueLength > 0 && <span className="text-[8px] font-black text-amber-200 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-300/40 animate-pulse">{queueLength}</span>}
-                <p className="text-[9px] text-slate-300 font-mono">v{CURRENT_VERSION_ID.split('-')[0]}</p>
+          <div className="flex flex-col items-end justify-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-2">
+              {queueLength > 0 && <span className="text-[8px] font-black text-amber-200 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-300/40 animate-pulse">{queueLength}</span>}
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-600 to-blue-950 border border-sky-300/40 shadow-md flex items-center justify-center text-white text-sm font-black" onClick={() => setActiveTab('profile')}>
+                {state.currentUser?.name.charAt(0)}
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-600 to-blue-950 border border-sky-300/40 shadow-md flex items-center justify-center text-white text-sm font-black" onClick={() => setActiveTab('profile')}>
-              {state.currentUser?.name.charAt(0)}
+            <div className="flex items-center gap-1.5">
+              <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-sky-400 animate-pulse shadow-[0_0_6px_rgba(56,189,248,0.8)]' : 'bg-red-400'}`}></div>
+              <span className={`text-[8px] font-black uppercase tracking-widest leading-none ${isOnline ? 'text-sky-300' : 'text-red-300'}`}>
+                {isOnline ? 'Conectado' : 'Sin Internet'}
+              </span>
             </div>
           </div>
 
