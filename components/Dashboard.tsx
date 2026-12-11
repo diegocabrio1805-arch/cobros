@@ -1337,19 +1337,24 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
       {/* MÉTRICAS PRINCIPALES (KPIs) - High-End Floating Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-5">
         {[
-          { label: (t as any).totalCollected || 'Total Recaudado', value: formatCurrency(totalCollectedAllTime, state.settings), icon: 'fa-vault', color: 'text-blue-500', bg: 'bg-blue-500/10' },
-          { label: (t as any).collectedActive || 'Cobrado (Activos)', value: formatCurrency(totalPaidActiveLoans, state.settings), icon: 'fa-money-bill-wave', color: 'text-violet-500', bg: 'bg-violet-500/10' },
-          { label: (t as any).clientBalance || 'Saldo Clientes', value: formatCurrency(totalOwedAmount, state.settings), icon: 'fa-sack-dollar', color: 'text-rose-500', bg: 'bg-rose-500/10' },
-          { label: (t as any).projectedIncome || 'Ingresos Proyectados', value: formatCurrency(totalProfit, state.settings), icon: 'fa-arrow-trend-up', color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
-          { label: (t as any).registeredCapital || 'Capital Registrado', value: formatCurrency(totalExpenses, state.settings), icon: 'fa-money-bill-transfer', color: 'text-indigo-500', bg: 'bg-indigo-500/10' },
-          { label: (t as any).collectedToday || 'Recaudo de Hoy', value: formatCurrency(collectedToday, state.settings), icon: 'fa-hand-holding-dollar', color: 'text-amber-500', bg: 'bg-amber-500/10' },
+          { label: (t as any).totalCollected || 'Total Recaudado', value: formatCurrency(totalCollectedAllTime, state.settings), kpiIcon: 'vault', bg: 'bg-blue-500/10' },
+          { label: (t as any).collectedActive || 'Cobrado (Activos)', value: formatCurrency(totalPaidActiveLoans, state.settings), kpiIcon: 'bills', bg: 'bg-violet-500/10' },
+          { label: (t as any).clientBalance || 'Saldo Clientes', value: formatCurrency(totalOwedAmount, state.settings), kpiIcon: 'sack', bg: 'bg-rose-500/10' },
+          { label: (t as any).projectedIncome || 'Ingresos Proyectados', value: formatCurrency(totalProfit, state.settings), kpiIcon: 'trend', bg: 'bg-emerald-500/10' },
+          { label: (t as any).registeredCapital || 'Capital Registrado', value: formatCurrency(totalExpenses, state.settings), kpiIcon: 'transfer', bg: 'bg-indigo-500/10' },
+          { label: (t as any).collectedToday || 'Recaudo de Hoy', value: formatCurrency(collectedToday, state.settings), kpiIcon: 'hand', bg: 'bg-amber-500/10' },
         ].map((stat, i) => (
           <div key={i} className="bg-white p-5 rounded-md border border-slate-100 shadow-lg hover:shadow-xl transition-all group relative overflow-hidden active:scale-[0.98]">
             <div className={`absolute -right-4 -top-4 w-28 h-28 ${stat.bg} rounded-full blur-[40px] opacity-0 group-hover:opacity-100 transition-opacity`}></div>
             <div className="relative z-10 flex flex-col items-start gap-3">
               <div className="flex items-center gap-3 w-full">
-                <div className={`w-10 h-10 rounded-md ${stat.bg} ${stat.color} flex shrink-0 items-center justify-center text-lg shadow-inner group-hover:scale-105 transition-transform duration-300`}>
-                  <i className={`fa-solid ${stat.icon}`}></i>
+                <div className="w-11 h-11 rounded-xl overflow-hidden flex shrink-0 items-center justify-center group-hover:scale-110 transition-transform duration-300 bg-transparent">
+                  <img
+                    src={`${import.meta.env.BASE_URL}icons/kpi/${stat.kpiIcon}.png`}
+                    alt={stat.label}
+                    className="w-full h-full object-contain drop-shadow-sm"
+                    loading="eager"
+                  />
                 </div>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest break-words flex-1">{stat.label}</p>
               </div>

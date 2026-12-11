@@ -271,45 +271,51 @@ const App: React.FC = () => {
         </div>
 
         {/* MOBILE HEADER */}
-        <header className="md:hidden bg-white border-b border-slate-100 px-4 py-3 sticky top-0 z-[999] shadow-sm">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-3">
-              <div>
-                <h1 className="text-sm font-black text-emerald-600 uppercase tracking-tighter leading-none">{resolvedSettings.companyName || <span className="text-[10px] font-black opacity-40 ml-2">ANEXO COBRO</span>}</h1>
-                <div className="flex items-center gap-2 mt-1">
-                  <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`}></div>
-                  <span className={`text-[8px] font-black uppercase tracking-widest ${isOnline ? 'text-emerald-600' : 'text-red-600'}`}>
-                    {isOnline ? 'Conectado' : 'Sin Internet'}
-                  </span>
-                </div>
+        <header className="md:hidden bg-[#384656] border-b border-white/10 p-0 pr-3 h-[104px] sticky top-0 z-[999] shadow-md flex items-center justify-between gap-2">
+          <div className="h-full flex items-center min-w-0">
+            <div className="h-full overflow-hidden bg-[#384656] shrink-0">
+              <img
+                src={`${import.meta.env.BASE_URL}icons/logo-navidad.jpg`}
+                alt="ANEXO COBRO - Sistema de Cobranza"
+                className="h-full w-auto object-cover block"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-col items-end leading-tight">
+              <div className="flex items-center gap-1.5">
+                <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-sky-400 animate-pulse shadow-[0_0_6px_rgba(56,189,248,0.8)]' : 'bg-red-400'}`}></div>
+                <span className={`text-[8px] font-black uppercase tracking-widest ${isOnline ? 'text-sky-300' : 'text-red-300'}`}>
+                  {isOnline ? 'Conectado' : 'Sin Internet'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                {queueLength > 0 && <span className="text-[8px] font-black text-amber-200 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-300/40 animate-pulse">{queueLength}</span>}
+                <p className="text-[9px] text-slate-300 font-mono">v{CURRENT_VERSION_ID.split('-')[0]}</p>
               </div>
             </div>
-
-            <div className="flex items-center gap-2">
-              {queueLength > 0 && <span className="text-[8px] font-black text-amber-600 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 animate-pulse">{queueLength}</span>}
-              <p className="text-[10px] text-slate-400 font-mono">v{CURRENT_VERSION_ID.split('-')[0]}</p>
-              <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white text-xs font-black" onClick={() => setActiveTab('profile')}>
-                {state.currentUser?.name.charAt(0)}
-              </div>
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-600 to-blue-950 border border-sky-300/40 shadow-md flex items-center justify-center text-white text-sm font-black" onClick={() => setActiveTab('profile')}>
+              {state.currentUser?.name.charAt(0)}
             </div>
           </div>
 
           {/* FLOATING MENU BUTTON */}
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className={`md:hidden fixed left-3 top-[62px] z-[1000] w-11 h-11 rounded-2xl flex items-center justify-center transition-all shadow-lg ${isMobileMenuOpen ? 'bg-orange-500 text-white shadow-orange-300/50' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-amber-400/40'}`}
+            className={`md:hidden fixed left-3 top-[112px] z-[1000] w-11 h-11 rounded-2xl flex items-center justify-center transition-all shadow-lg ${isMobileMenuOpen ? 'bg-orange-500 text-white shadow-orange-300/50' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-amber-400/40'}`}
           >
             <i className={`fa-solid ${isMobileMenuOpen ? 'fa-xmark' : 'fa-bars-staggered'} text-base`}></i>
           </button>
 
           {/* MOBILE MENU OVERLAY */}
           {isMobileMenuOpen && (
-            <div className="fixed inset-0 top-[110px] left-0 w-full h-[calc(100vh-110px)] bg-slate-900 border-b border-slate-700 py-4 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
+            <div className="fixed inset-0 top-[104px] left-0 w-full h-[calc(100vh-104px)] bg-slate-500 border-b border-slate-600 pt-14 pb-6 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
               <div className="col-span-2 mb-2 flex flex-col gap-2">
                 <WeatherWidget />
                 
-                <div className="flex items-center gap-3 bg-slate-800 text-white px-4 py-2 rounded-md shadow-lg border border-white/5">
-                  <i className="fa-solid fa-calendar-day text-emerald-400 text-xs"></i>
+                <div className="flex items-center gap-3 bg-slate-800 text-white px-4 py-2 rounded-md shadow-lg border border-white/10">
+                  <i className="fa-solid fa-calendar-day text-sky-400 text-xs"></i>
                   <span className="text-[11px] font-bold uppercase tracking-widest opacity-90">
                     {formatLocalDate(new Date(), resolvedSettings.country, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }, resolvedSettings.language)}
                   </span>
@@ -318,20 +324,20 @@ const App: React.FC = () => {
                 <HolidaysWidget countryCode={resolvedSettings.country} />
               </div>
               {[
-                { id: 'dashboard', icon: 'fa-chart-line', label: t.dashboard, powerOnly: true },
-                { id: 'clients', icon: 'fa-users', label: t.clients, powerOnly: false },
-                { id: 'loans', icon: 'fa-money-bill-wave', label: t.loans, powerOnly: false },
-                { id: 'notifications', icon: 'fa-bell', label: t.notifications, powerOnly: false },
-                { id: 'collectors', icon: 'fa-user-gear', label: t.collectors, powerOnly: true },
-                { id: 'performance', icon: 'fa-chart-column', label: t.performance, powerOnly: true },
-                { id: 'expenses', icon: 'fa-wallet', label: t.expenses, powerOnly: true },
-                { id: 'simulator', icon: 'fa-calculator', label: t.simulator, powerOnly: false },
-                { id: 'reports', icon: 'fa-file-invoice-dollar', label: t.reports, powerOnly: true },
-                { id: 'commission', icon: 'fa-percent', label: t.commission, powerOnly: false },
-                { id: 'generator', icon: 'fa-file-signature', label: 'Pagares', powerOnly: false },
-                { id: 'profile', icon: 'fa-user-circle', label: t.profile, powerOnly: false },
-                { id: 'settings', icon: 'fa-gear', label: t.settings, powerOnly: false },
-                { id: 'managers', icon: 'fa-user-tie', label: t.managers, adminOnly: true },
+                { id: 'dashboard', metallic: 'dashboard', label: t.dashboard, powerOnly: true },
+                { id: 'clients', metallic: 'clients', label: t.clients, powerOnly: false },
+                { id: 'loans', metallic: 'loans', label: t.loans, powerOnly: false },
+                { id: 'notifications', metallic: 'notifications', label: t.notifications, powerOnly: false },
+                { id: 'collectors', metallic: 'collectors', label: t.collectors, powerOnly: true },
+                { id: 'performance', metallic: 'performance', label: t.performance, powerOnly: true },
+                { id: 'expenses', metallic: 'expenses', label: t.expenses, powerOnly: true },
+                { id: 'simulator', metallic: 'simulator', label: t.simulator, powerOnly: false },
+                { id: 'reports', metallic: 'reports', label: t.reports, powerOnly: true },
+                { id: 'commission', metallic: 'commission', label: t.commission, powerOnly: false },
+                { id: 'generator', metallic: 'generator', label: 'Pagares', powerOnly: false },
+                { id: 'profile', metallic: 'profile', label: t.profile, powerOnly: false },
+                { id: 'settings', metallic: 'settings', label: t.settings, powerOnly: false },
+                { id: 'managers', metallic: 'collectors', label: t.managers, adminOnly: true },
               ].filter(item => {
                 const isReportsHidden = state.currentUser?.role === Role.MANAGER && !!(state.currentUser?.hideReports ?? state.currentUser?.payConfig?.hideReports);
                 if (item.id === 'reports' && isReportsHidden) return false;
@@ -342,9 +348,16 @@ const App: React.FC = () => {
                 <button 
                   key={item.id} 
                   onClick={() => { setActiveTab(item.id); setIsMobileMenuOpen(false); }} 
-                  className={`flex items-center gap-2 p-2.5 rounded-2xl transition-all border ${activeTab === item.id ? 'bg-emerald-600 text-white border-emerald-500 shadow-lg' : 'bg-white text-slate-500 border-slate-100 active:bg-slate-50'}`}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl transition-all border ${activeTab === item.id ? 'bg-white text-black border-slate-300 shadow-lg' : 'bg-slate-900 text-white border-slate-700/80 active:bg-slate-800 shadow-sm'}`}
                 >
-                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${activeTab === item.id ? 'bg-white/20' : 'bg-slate-50 text-emerald-500'}`}><i className={`fa-solid ${item.icon} text-xs`}></i></div>
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden shrink-0 border ${activeTab === item.id ? 'border-slate-300' : 'border-white/15'}`}>
+                    <img
+                      src={`${import.meta.env.BASE_URL}icons/metallic/${item.metallic}.png`}
+                      alt={item.label}
+                      className="w-full h-full object-cover"
+                      loading="eager"
+                    />
+                  </div>
                   <span className="text-[9px] font-black uppercase tracking-wider truncate">{item.label}</span>
                 </button>
               ))}
@@ -395,17 +408,17 @@ const App: React.FC = () => {
                 <button 
                   disabled={isSyncing}
                   onClick={() => handleForceSync(false)}
-                  className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all active:scale-95 ${isSyncing ? 'bg-emerald-50 text-emerald-700 border-emerald-200 shadow-inner' : 'bg-slate-50 text-slate-600 border-slate-200 shadow-md cursor-pointer'}`}
+                  className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border transition-all active:scale-95 ${isSyncing ? 'bg-emerald-50 text-emerald-700 border-emerald-200 shadow-inner' : 'bg-white/85 text-black border-black/15 shadow-md cursor-pointer'}`}
                 >
                   <div className="flex items-center gap-3">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isSyncing ? 'bg-emerald-600 text-white animate-pulse' : 'bg-emerald-100 text-emerald-600'}`}>
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isSyncing ? 'bg-emerald-600 text-white animate-pulse' : 'bg-slate-200 text-black'}`}>
                       <i className={`fa-solid fa-sync ${isSyncing ? 'animate-spin' : ''}`}></i>
                     </div>
                     <div className="flex flex-col items-start leading-tight">
-                      <span className={`text-[11px] font-black uppercase tracking-widest ${isSyncing ? 'text-emerald-600' : ''}`}>
+                      <span className={`text-[11px] font-black uppercase tracking-widest ${isSyncing ? 'text-emerald-600' : 'text-black'}`}>
                         {isSyncing ? 'SINCRONIZANDO...' : 'SINCRO TURBO (4S)'}
                       </span>
-                      <span className="text-[8px] font-bold opacity-70 uppercase tracking-tighter">Automático Total / Manual</span>
+                      <span className={`text-[8px] font-bold uppercase tracking-tighter ${isSyncing ? 'opacity-70' : 'text-black/75'}`}>Automático Total / Manual</span>
                     </div>
                   </div>
                 </button>
@@ -417,7 +430,7 @@ const App: React.FC = () => {
                 className={`col-span-2 flex items-center justify-center gap-3 p-4 mt-2 rounded-2xl border font-black uppercase text-[10px] tracking-widest transition-all ${
                   queueLength > 0
                     ? 'bg-amber-50 text-amber-700 border-amber-200 opacity-80 cursor-not-allowed'
-                    : 'bg-red-50 text-red-600 border-red-100'
+                    : 'bg-gradient-to-b from-red-500 via-red-700 to-red-950 hover:from-red-400 hover:via-red-600 hover:to-red-900 text-white border-red-300/40 shadow-lg shadow-red-950/40 active:scale-95'
                 }`}
               >
                 <i className={`fa-solid ${queueLength > 0 ? 'fa-lock' : 'fa-power-off'}`}></i>
