@@ -271,7 +271,7 @@ const App: React.FC = () => {
         </div>
 
         {/* MOBILE HEADER */}
-        <header className="md:hidden bg-[#384656] border-b border-white/10 p-0 pr-3 h-[104px] sticky top-0 z-[999] shadow-md flex items-center justify-between gap-2">
+        <header className="md:hidden bg-[#384656] border-b border-white/10 pt-6 pb-1.5 pr-3 pl-0 h-[132px] sticky top-0 z-[999] shadow-md flex items-center justify-between gap-2">
           <div className="h-full flex items-center min-w-0">
             <div className="h-full overflow-hidden bg-[#384656] shrink-0">
               <img
@@ -282,7 +282,7 @@ const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-col items-end justify-center gap-1.5 shrink-0">
+          <div className="flex flex-col items-end justify-center gap-1.5 shrink-0 mt-3">
             <div className="flex items-center gap-2">
               {queueLength > 0 && <span className="text-[8px] font-black text-amber-200 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-300/40 animate-pulse">{queueLength}</span>}
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-blue-600 to-blue-950 border border-sky-300/40 shadow-md flex items-center justify-center text-white text-sm font-black" onClick={() => setActiveTab('profile')}>
@@ -300,14 +300,14 @@ const App: React.FC = () => {
           {/* FLOATING MENU BUTTON */}
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className={`md:hidden fixed left-3 top-[112px] z-[1000] w-11 h-11 rounded-2xl flex items-center justify-center transition-all shadow-lg ${isMobileMenuOpen ? 'bg-orange-500 text-white shadow-orange-300/50' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-amber-400/40'}`}
+            className={`md:hidden fixed left-3 top-[140px] z-[1000] w-11 h-11 rounded-2xl flex items-center justify-center transition-all shadow-lg ${isMobileMenuOpen ? 'bg-orange-500 text-white shadow-orange-300/50' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-amber-400/40'}`}
           >
             <i className={`fa-solid ${isMobileMenuOpen ? 'fa-xmark' : 'fa-bars-staggered'} text-base`}></i>
           </button>
 
           {/* MOBILE MENU OVERLAY */}
           {isMobileMenuOpen && (
-            <div className="fixed inset-0 top-[104px] left-0 w-full h-[calc(100vh-104px)] bg-slate-500 border-b border-slate-600 pt-14 pb-6 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
+            <div className="fixed inset-0 top-[132px] left-0 w-full h-[calc(100vh-132px)] bg-slate-500 border-b border-slate-600 pt-14 pb-6 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
               <div className="col-span-2 mb-2 flex flex-col gap-2">
                 <WeatherWidget />
                 
