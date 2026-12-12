@@ -20,8 +20,9 @@ export const ColoredReceipt: React.FC<ColoredReceiptProps> = ({ receipt }) => {
   return (
     <div
       style={{
-        fontFamily: "'Courier New', Courier, ui-monospace, SFMono-Regular, Menlo, monospace",
+        fontFamily: "'Consolas', 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace",
         fontSize: '12.5px',
+        fontWeight: 800,
         lineHeight: 1.55,
         color: COLOR_HEX.black,
         whiteSpace: 'pre-wrap',
@@ -149,8 +150,9 @@ export const PrintableReceiptCard: React.FC<PrintableReceiptCardProps> = ({
       border: '2px solid #0f172a',
       borderRadius: '6px',
       color: '#000000',
-      fontFamily: "'Courier New', Courier, ui-monospace, SFMono-Regular, Menlo, monospace",
+      fontFamily: "'Consolas', 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace",
       fontSize: '12.5px',
+      fontWeight: 800,
       lineHeight: 1.55,
       whiteSpace: 'pre-wrap',
       width: '360px',
