@@ -383,9 +383,11 @@ const App: React.FC = () => {
               <div className="col-span-2 p-1 pb-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    setShowQuickAddClient(true);
+                  onClick={(e) => {
+                    spawnGoldenSparks(e, () => {
+                      setIsMobileMenuOpen(false);
+                      setShowQuickAddClient(true);
+                    });
                   }}
                   className="w-full flex items-center justify-between gap-3 p-4 rounded-2xl border border-orange-400/80 bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-lg shadow-orange-500/25 transition-all active:scale-95 cursor-pointer"
                 >
