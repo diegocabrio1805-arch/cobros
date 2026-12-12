@@ -32,11 +32,47 @@ const WEATHER_CODE_MAP: Record<number, { icon: string, label: string }> = {
   99: { icon: 'fa-cloud-bolt', label: 'Tormenta eléctrica fuerte' },
 };
 
+const WEATHER_CACHE_KEY = 'cached_weather_data_v1';
+const WEATHER_COORDS_KEY = 'cached_weather_coords_v1';
+const WEATHER_TTL_MS = 15 * 60 * 1000; // 15 minutos
+
+interface CachedWeather {
+  data: any;
+  name: string;
+  lat: number;
+  lon: number;
+  timestamp: number;
+}
+
+let memoryWeatherCache: CachedWeather | null = null;
+
+function readWeatherCache(): CachedWeather | null {
+  if (memoryWeatherCache?.data) return memoryWeatherCache;
+  try {
+    const raw = localStorage.getItem(WEATHER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedWeather;
+    if (parsed && parsed.data) {
+      memoryWeatherCache = parsed;
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+function writeWeatherCache(entry: CachedWeather) {
+  memoryWeatherCache = entry;
+  try {
+    localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(entry));
+  } catch {}
+}
+
 const WeatherWidget: React.FC = () => {
-  const [weatherData, setWeatherData] = useState<any>(null);
-  const [locationName, setLocationName] = useState<string>('Buscando ubicación...');
+  const initialCache = readWeatherCache();
+  const [weatherData, setWeatherData] = useState<any>(() => initialCache?.data ?? null);
+  const [locationName, setLocationName] = useState<string>(() => initialCache?.name ?? 'Buscando ubicación...');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(() => !initialCache?.data);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [showHourly, setShowHourly] = useState(false);
   
@@ -50,8 +86,8 @@ const WeatherWidget: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  const loadWeather = async (lat: number, lon: number, name: string) => {
-    setLoading(true);
+  const loadWeather = async (lat: number, lon: number, name: string, silent = false) => {
+    if (!silent) setLoading(true);
     // PARCHE A: AbortController con 5s de timeout para evitar spinner infinito offline
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 5000);
@@ -64,11 +100,14 @@ const WeatherWidget: React.FC = () => {
       setLocationName(name);
       setWeatherData(wData);
       setErrorMsg(null);
+      writeWeatherCache({ data: wData, name, lat, lon, timestamp: Date.now() });
     } catch (e: any) {
-      if (e.name === 'AbortError') {
-        setErrorMsg('Sin conexión · Escribir ciudad manualmente');
-      } else {
-        setErrorMsg('Error al obtener datos del clima');
+      if (!readWeatherCache()?.data) {
+        if (e.name === 'AbortError') {
+          setErrorMsg('Sin conexión · Escribir ciudad manualmente');
+        } else {
+          setErrorMsg('Error al obtener datos del clima');
+        }
       }
     } finally {
       clearTimeout(timeoutId);
@@ -111,18 +150,34 @@ const WeatherWidget: React.FC = () => {
   };
 
   useEffect(() => {
+    const cached = readWeatherCache();
+    if (cached && Date.now() - cached.timestamp < WEATHER_TTL_MS) {
+      return;
+    }
+
+    const silent = !!cached?.data;
+
     const savedLoc = localStorage.getItem('manual_weather_location');
     if (savedLoc) {
       try {
         const { lat, lon, name } = JSON.parse(savedLoc);
-        loadWeather(lat, lon, name);
+        loadWeather(lat, lon, name, silent);
+        return;
+      } catch(e) {}
+    }
+
+    const savedGeo = localStorage.getItem(WEATHER_COORDS_KEY);
+    if (savedGeo) {
+      try {
+        const { lat, lon, name } = JSON.parse(savedGeo);
+        loadWeather(lat, lon, name, silent);
         return;
       } catch(e) {}
     }
 
     const checkAndGetLocation = async () => {
       if (!navigator.geolocation) {
-        setErrorMsg('Geolocalización no soportada en este navegador');
+        if (!silent) setErrorMsg('Geolocalización no soportada en este navegador');
         setLoading(false);
         return;
       }
@@ -130,7 +185,7 @@ const WeatherWidget: React.FC = () => {
       try {
         const result = await navigator.permissions.query({ name: 'geolocation' });
         if (result.state === 'denied') {
-          setErrorMsg('ESCRIBIR ubicación o buscar ciudad manualmente');
+          if (!silent) setErrorMsg('ESCRIBIR ubicación o buscar ciudad manualmente');
           setLoading(false);
           return;
         }
@@ -152,13 +207,14 @@ const WeatherWidget: React.FC = () => {
             );
             const locData = await locRes.json();
             const name = locData.locality || locData.city || locData.principalSubdivision || 'Mi Ubicación';
-            loadWeather(lat, lon, name);
+            try { localStorage.setItem(WEATHER_COORDS_KEY, JSON.stringify({ lat, lon, name })); } catch {}
+            loadWeather(lat, lon, name, silent);
           } catch (e: any) {
             if (e.name === 'AbortError') {
               // Sin red pero sí hay coords GPS → cargar clima igualmente con nombre genérico
-              loadWeather(lat, lon, 'Mi Ubicación');
+              loadWeather(lat, lon, 'Mi Ubicación', silent);
             } else {
-              setErrorMsg('Error al obtener nombre de ubicación');
+              if (!silent) setErrorMsg('Error al obtener nombre de ubicación');
               setLoading(false);
             }
           } finally {
@@ -167,7 +223,7 @@ const WeatherWidget: React.FC = () => {
         },
         (err) => {
           // Eliminado console.error para no ensuciar consola si se bloquea el GPS
-          setErrorMsg('ESCRIBIR ubicación o buscar ciudad manualmente');
+          if (!silent) setErrorMsg('ESCRIBIR ubicación o buscar ciudad manualmente');
           setLoading(false);
         },
         { timeout: 10000 }

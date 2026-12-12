@@ -255,7 +255,7 @@ const App: React.FC = () => {
       <AutoUpdater />
       <LocationEnforcer isRequired={!!state.currentUser.requiresLocation} onLocationEnabled={() => { }} />
       <div
-        className="flex flex-col md:flex-row min-h-full bg-slate-300 relative overflow-x-hidden"
+        className="flex flex-col md:flex-row min-h-full bg-brushed-metal relative overflow-x-hidden"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -307,7 +307,7 @@ const App: React.FC = () => {
 
           {/* MOBILE MENU OVERLAY */}
           {isMobileMenuOpen && (
-            <div className="fixed inset-0 top-[132px] left-0 w-full h-[calc(100vh-132px)] bg-slate-500 border-b border-slate-600 pt-14 pb-6 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
+            <div className="fixed inset-0 top-[132px] left-0 w-full h-[calc(100vh-132px)] bg-[linear-gradient(180deg,#2d343e_0%,#3c4552_40%,#1c2128_100%)] border-b border-white/15 pt-14 pb-6 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
               <div className="col-span-2 mb-2 flex flex-col gap-2">
                 <WeatherWidget />
                 

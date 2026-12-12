@@ -1159,14 +1159,14 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
   return (
     <div className="space-y-6 animate-fadeIn pb-24 max-w-[1600px] mx-auto px-4 md:px-0">
-      {/* CABECERA SUPERIOR - Premium Glassmorphism */}
-      <div className="flex flex-col xl:flex-row justify-between items-center gap-4 glass-card p-4 md:p-5 rounded-md border-white/40 relative z-[100]">
+      {/* CABECERA SUPERIOR - Azul Metálico */}
+      <div className="flex flex-col xl:flex-row justify-between items-center gap-4 bg-gradient-to-br from-[#0f2b57] via-[#0b2042] to-[#07152e] p-4 md:p-5 rounded-2xl border border-sky-300/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_12px_28px_rgba(0,0,0,0.35)] relative z-[100]">
         <WeatherWidget />
 
         <div className="flex flex-col gap-2 shrink-0">
-          <div className="flex items-center gap-3 bg-slate-900 text-white px-5 py-2.5 rounded-md shadow-xl border border-white/5 shrink-0">
-            <i className="fa-solid fa-calendar-day text-emerald-400 text-sm"></i>
-            <span className="text-xs font-bold uppercase tracking-widest opacity-90">
+          <div className="flex items-center gap-3 bg-[#0d2750]/90 text-white px-5 py-2.5 rounded-xl shadow-xl border border-sky-300/20 shrink-0">
+            <i className="fa-solid fa-calendar-day text-sky-400 text-sm"></i>
+            <span className="text-xs font-bold uppercase tracking-widest opacity-95">
               {formatLocalDate(new Date(), state.settings.country, { day: '2-digit', month: 'long', year: 'numeric' }, state.settings.language)}
             </span>
           </div>
@@ -1176,7 +1176,7 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
       {/* SECCIÓN PEDIDOS */}
       {orders.length > 0 && (
-        <div className="bg-[#0f172a] rounded-md border border-slate-800 shadow-xl overflow-hidden p-5">
+        <div className="bg-gradient-to-br from-[#0f2b57] via-[#0b2042] to-[#07152e] rounded-2xl border border-sky-300/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_28px_rgba(0,0,0,0.32)] overflow-hidden p-5">
            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-4">
               <h3 className="text-base font-bold text-white uppercase tracking-widest leading-none flex items-center gap-2">
                 <i className="fa-solid fa-list-check text-emerald-500"></i>
@@ -1344,7 +1344,7 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
           { label: (t as any).registeredCapital || 'Capital Registrado', value: formatCurrency(totalExpenses, state.settings), kpiIcon: 'transfer', bg: 'bg-indigo-500/10' },
           { label: (t as any).collectedToday || 'Recaudo de Hoy', value: formatCurrency(collectedToday, state.settings), kpiIcon: 'hand', bg: 'bg-amber-500/10' },
         ].map((stat, i) => (
-          <div key={i} className="bg-white p-5 rounded-md border border-slate-100 shadow-lg hover:shadow-xl transition-all group relative overflow-hidden active:scale-[0.98]">
+          <div key={i} className="bg-gradient-to-br from-[#123366] via-[#0b2145] to-[#07152e] p-5 rounded-2xl border border-sky-300/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_24px_rgba(0,0,0,0.32)] hover:border-sky-300/50 transition-all group relative overflow-hidden active:scale-[0.98]">
             <div className={`absolute -right-4 -top-4 w-28 h-28 ${stat.bg} rounded-full blur-[40px] opacity-0 group-hover:opacity-100 transition-opacity`}></div>
             <div className="relative z-10 flex flex-col items-start gap-3">
               <div className="flex items-center gap-3 w-full">
@@ -1356,10 +1356,10 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
                     loading="eager"
                   />
                 </div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest break-words flex-1">{stat.label}</p>
+                <p className="text-[10px] font-bold text-sky-200/80 uppercase tracking-widest break-words flex-1">{stat.label}</p>
               </div>
               <div className="w-full">
-                <p className="text-xl sm:text-2xl font-bold text-slate-900 font-mono tracking-tighter break-all">{stat.value}</p>
+                <p className="text-xl sm:text-2xl font-bold text-white font-mono tracking-tighter break-all">{stat.value}</p>
               </div>
             </div>
           </div>
@@ -1368,38 +1368,38 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
             {/* AUDITORÍA DE RUTAS - Premium Table */}
       {isAdmin && (
-        <div className="bg-white rounded-md border border-slate-100 shadow-xl overflow-hidden flex flex-col transition-all">
-          <div className="p-6 border-b border-slate-50 flex flex-col sm:flex-row justify-between items-center gap-4 bg-slate-50/50">
+        <div className="bg-white rounded-2xl border border-sky-300/30 shadow-2xl overflow-hidden flex flex-col transition-all">
+          <div className="p-6 border-b border-sky-300/20 flex flex-col sm:flex-row justify-between items-center gap-4 bg-gradient-to-r from-[#0f2b57] via-[#0b2042] to-[#081730]">
             <div className="flex items-center gap-4">
-              <div className="w-10 h-10 bg-slate-900 rounded-md flex items-center justify-center text-white shadow-md">
+              <div className="w-10 h-10 bg-[#143a73] border border-sky-300/30 rounded-xl flex items-center justify-center text-sky-300 shadow-md">
                 <i className="fa-solid fa-list-check text-lg"></i>
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900 uppercase tracking-widest leading-none">{(t as any).routeAudit || 'Auditoría de Rutas'}</h3>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1.5 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <h3 className="text-base font-bold text-white uppercase tracking-widest leading-none">{(t as any).routeAudit || 'Auditoría de Rutas'}</h3>
+                <p className="text-[10px] font-bold text-sky-200/80 uppercase tracking-widest mt-1.5 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
                   {(t as any).cashFlowMonitor || 'Monitoreo de Flujo de Efectivo'}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-4">
-              <div className="flex bg-slate-100 p-1 rounded-md shadow-inner border border-slate-200">
+              <div className="flex bg-[#081730]/80 p-1 rounded-xl shadow-inner border border-sky-300/20">
                 <button
                   onClick={() => setVisitPeriod('semanal')}
-                  className={`px-3 py-1 text-[10px] font-bold uppercase rounded transition-all ${visitPeriod === 'semanal' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`px-3 py-1 text-[10px] font-bold uppercase rounded-lg transition-all ${visitPeriod === 'semanal' ? 'bg-sky-500 text-white shadow-sm' : 'text-sky-200/75 hover:text-white'}`}
                 >
                   Semanal
                 </button>
                 <button
                   onClick={() => setVisitPeriod('quincenal')}
-                  className={`px-3 py-1 text-[10px] font-bold uppercase rounded transition-all ${visitPeriod === 'quincenal' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`px-3 py-1 text-[10px] font-bold uppercase rounded-lg transition-all ${visitPeriod === 'quincenal' ? 'bg-sky-500 text-white shadow-sm' : 'text-sky-200/75 hover:text-white'}`}
                 >
                   Quincenal
                 </button>
                 <button
                   onClick={() => setVisitPeriod('mensual')}
-                  className={`px-3 py-1 text-[10px] font-bold uppercase rounded transition-all ${visitPeriod === 'mensual' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                  className={`px-3 py-1 text-[10px] font-bold uppercase rounded-lg transition-all ${visitPeriod === 'mensual' ? 'bg-sky-500 text-white shadow-sm' : 'text-sky-200/75 hover:text-white'}`}
                 >
                   Mensual
                 </button>
@@ -1606,23 +1606,23 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
       {/* RESUMEN SEMANAL DOM-SÁB */}
       {isAdmin && (
-        <div className="bg-white rounded-md border border-slate-100 shadow-xl overflow-hidden w-fit">
+        <div className="bg-white rounded-md border-2 border-[#0f2b57] shadow-2xl overflow-hidden w-fit">
           {/* Header */}
-          <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/50">
+          <div className="p-5 border-b border-sky-300/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-gradient-to-r from-[#0f2b57] via-[#0b2042] to-[#081730]">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-indigo-600 rounded-md flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+              <div className="w-10 h-10 bg-[#143a73] border border-sky-300/30 rounded-md flex items-center justify-center text-sky-300 shadow-md">
                 <i className="fa-solid fa-table-cells text-lg"></i>
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900 uppercase tracking-widest leading-none">Resumen Semanal</h3>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1 flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                <h3 className="text-base font-bold text-white uppercase tracking-widest leading-none">Resumen Semanal</h3>
+                <p className="text-[10px] font-bold text-sky-200/80 uppercase tracking-widest mt-1 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
                   Domingo a Sábado · Últimas 5 Semanas
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 text-[11px] font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-md border border-indigo-100">
-              <i className="fa-solid fa-calendar-week"></i>
+            <div className="flex items-center gap-2 text-[11px] font-bold text-sky-100 bg-[#143a73] px-3 py-1.5 rounded-md border border-sky-300/30">
+              <i className="fa-solid fa-calendar-week text-sky-300"></i>
               <span>{weeklyData.days[0]?.dateStr} – {weeklyData.days[6]?.dateStr}</span>
             </div>
           </div>
@@ -1846,20 +1846,20 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
       {/* SECCIÓN INFERIOR: GRÁFICOS E INSIGHTS - High-End Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* GRÁFICO DE RENDIMIENTO */}
-        <div className="lg:col-span-8 bg-white p-6 rounded-md border border-slate-100 shadow-xl flex flex-col transition-all">
+        <div className="lg:col-span-8 bg-gradient-to-br from-[#0f2b57] via-[#0b2042] to-[#07152e] p-6 rounded-md border border-sky-300/30 shadow-2xl flex flex-col transition-all">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-4">
-              <div className="w-10 h-10 bg-emerald-500 rounded-md flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+              <div className="w-10 h-10 bg-[#143a73] border border-sky-300/30 rounded-md flex items-center justify-center text-emerald-300 shadow-lg">
                 <i className="fa-solid fa-chart-line text-lg"></i>
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-none">{(t as any).operationalTrend || 'Tendencia Operativa'}</h3>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">{(t as any).capitalMetrics || 'Métricas de Capital'}</p>
+                <h3 className="text-lg font-bold text-white uppercase tracking-tight leading-none">{(t as any).operationalTrend || 'Tendencia Operativa'}</h3>
+                <p className="text-[10px] font-bold text-sky-200/80 uppercase tracking-widest mt-1">{(t as any).capitalMetrics || 'Métricas de Capital'}</p>
               </div>
             </div>
           </div>
 
-          <div className="h-[280px] w-full mt-auto bg-slate-900 rounded-md p-4 border border-slate-800 relative shadow-inner">
+          <div className="h-[280px] w-full mt-auto bg-[#07152e] rounded-md p-4 border border-sky-300/25 relative shadow-inner">
             <React.Suspense fallback={<div className="text-white w-full h-full flex items-center justify-center">Cargando gráfico...</div>}>
               <DashboardChart data={chartData} settings={state.settings} t={t} />
             </React.Suspense>
@@ -1867,21 +1867,21 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
         </div>
 
         {/* MÓDULO AUDITOR GENERAL PDF */}
-        <div className="lg:col-span-4 bg-white p-6 rounded-md border border-slate-100 shadow-xl flex flex-col transition-all">
+        <div className="lg:col-span-4 bg-gradient-to-br from-[#0f2b57] via-[#0b2042] to-[#07152e] p-6 rounded-md border border-sky-300/30 shadow-2xl flex flex-col transition-all">
           <div className="flex flex-col items-center text-center space-y-3 mb-6">
-            <div className="w-14 h-14 bg-rose-500 rounded-md flex items-center justify-center text-white shadow-lg shadow-rose-500/20 rotate-3">
+            <div className="w-14 h-14 bg-gradient-to-br from-rose-500 to-rose-700 border border-rose-300/40 rounded-md flex items-center justify-center text-white shadow-lg">
               <i className="fa-solid fa-file-pdf text-2xl"></i>
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-900 uppercase tracking-tight leading-none">{(t as any).pdfGenerator?.title || 'Generador PDF'}</h3>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1.5">{(t as any).pdfGenerator?.subtitle || 'Informes Auditables'}</p>
+              <h3 className="text-lg font-bold text-white uppercase tracking-tight leading-none">{(t as any).pdfGenerator?.title || 'Generador PDF'}</h3>
+              <p className="text-[10px] font-bold text-sky-200/80 uppercase tracking-widest mt-1.5">{(t as any).pdfGenerator?.subtitle || 'Informes Auditables'}</p>
             </div>
           </div>
 
           <div className="space-y-4 flex-1 flex flex-col justify-between">
-            <div className="space-y-3 p-4 bg-slate-50 rounded-md border border-slate-100">
+            <div className="space-y-3 p-4 bg-[#0a1d3d]/90 rounded-md border border-sky-300/20">
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">{(t as any).pdfGenerator?.fieldAuditor || 'Auditor de Campo'}</label>
+                <label className="text-[10px] font-bold text-sky-200 uppercase tracking-wider block mb-1.5">{(t as any).pdfGenerator?.fieldAuditor || 'Auditor de Campo'}</label>
                 <select
                   className="w-full h-10 px-3 bg-white border border-slate-200 rounded-md text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 appearance-none shadow-sm"
                   value={auditCollector}
@@ -1901,7 +1901,7 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">{(t as any).pdfGenerator?.dateRange || 'Rango de Fecha'}</label>
+                <label className="text-[10px] font-bold text-sky-200 uppercase tracking-wider block mb-1.5">{(t as any).pdfGenerator?.dateRange || 'Rango de Fecha'}</label>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="date"
@@ -1939,16 +1939,16 @@ const Dashboard: React.FC<DashboardProps> = ({ state, onViewClientDossier }) => 
 
       {/* HISTORIAL DE PAPELERA (PAGOS ELIMINADOS) */}
       {isAdmin && (
-        <div className="bg-white rounded-md border border-rose-100 shadow-xl overflow-hidden flex flex-col transition-all mt-6">
-          <div className="p-6 border-b border-rose-50 flex flex-col xl:flex-row justify-between items-center gap-4 bg-rose-50/50">
+        <div className="bg-white rounded-md border-2 border-[#0f2b57] shadow-2xl overflow-hidden flex flex-col transition-all mt-6">
+          <div className="p-6 border-b border-sky-300/20 flex flex-col xl:flex-row justify-between items-center gap-4 bg-gradient-to-r from-[#0f2b57] via-[#0b2042] to-[#081730]">
             <div className="flex items-center gap-4">
-              <div className="w-10 h-10 bg-rose-500 rounded-md flex items-center justify-center text-white shadow-md shadow-rose-500/20">
+              <div className="w-10 h-10 bg-rose-600 border border-rose-300/40 rounded-md flex items-center justify-center text-white shadow-md">
                 <i className="fa-solid fa-trash-can-arrow-up text-lg"></i>
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900 uppercase tracking-widest leading-none">{(t as any).deletedHistory?.title || 'Historial de Eliminados'}</h3>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1.5 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+                <h3 className="text-base font-bold text-white uppercase tracking-widest leading-none">{(t as any).deletedHistory?.title || 'Historial de Eliminados'}</h3>
+                <p className="text-[10px] font-bold text-sky-200/80 uppercase tracking-widest mt-1.5 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
                   {(t as any).deletedHistory?.subtitle || 'Auditoría Visual de Pagos Borrados'}
                 </p>
               </div>

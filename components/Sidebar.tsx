@@ -103,9 +103,9 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
   }, []);
 
   return (
-    <div className="w-72 bg-slate-500 h-screen sticky top-0 hidden md:flex flex-col text-slate-100 border-r border-slate-600/50 shadow-2xl z-[100]">
+    <div className="w-72 bg-[linear-gradient(180deg,#2d343e_0%,#3c4552_35%,#252b34_75%,#1c2128_100%)] h-screen sticky top-0 hidden md:flex flex-col text-slate-100 border-r border-white/15 shadow-2xl z-[100]">
       <div className="p-5 border-b border-white/15 space-y-4">
-        <div className="w-full rounded-xl overflow-hidden shadow-lg border border-white/15 bg-[#3d4c5d] select-none">
+        <div className="w-full rounded-xl overflow-hidden shadow-lg border border-white/20 bg-[#384656] select-none">
           <img
             src={`${import.meta.env.BASE_URL}icons/logo-navidad.jpg`}
             alt="ANEXO COBRO - Sistema de Cobranza"
@@ -115,7 +115,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
         </div>
 
         {/* Sección de País y Hora Local - Premium Card */}
-        <div className="bg-slate-600/75 rounded-md p-4 border border-white/15 shadow-inner transition-all hover:bg-slate-600 flex flex-col gap-3">
+        <div className="bg-[#0d2750]/85 rounded-xl p-4 border border-sky-300/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] transition-all hover:bg-[#102e5e] flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-base font-black text-white uppercase tracking-wider truncate leading-none">{countryName}</span>
             <div className="flex items-center gap-3">
@@ -126,17 +126,17 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
         </div>
       </div>
 
-      <nav className="flex-1 p-6 space-y-1.5 overflow-y-auto custom-scrollbar">
+      <nav className="flex-1 p-5 space-y-2 overflow-y-auto custom-scrollbar">
         {filteredItems.map((item) => (
           <React.Fragment key={item.id}>
             <button
               onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-md text-[10px] font-black uppercase tracking-[0.15em] transition-all group relative overflow-hidden ${activeTab === item.id
-                ? 'bg-white text-black shadow-lg shadow-black/20'
-                : 'bg-slate-900 hover:bg-slate-800 text-white border border-slate-700/80 shadow-sm'
+              className={`w-full flex items-center gap-4 px-4 py-3 rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all group relative overflow-hidden ${activeTab === item.id
+                ? 'bg-gradient-to-b from-[#1e529e] to-[#12366e] text-white border border-sky-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_0_16px_rgba(56,189,248,0.28)]'
+                : 'bg-gradient-to-b from-[#133568] to-[#0b2144] hover:from-[#194382] hover:to-[#0f2c59] text-white border border-sky-300/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_4px_10px_rgba(0,0,0,0.3)]'
                 }`}
             >
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center overflow-hidden shrink-0 transition-all border ${activeTab === item.id ? 'border-slate-300 shadow-sm' : 'border-white/15 group-hover:border-white/30'}`}>
+              <div className={`w-9 h-9 rounded-lg flex items-center justify-center overflow-hidden shrink-0 transition-all border ${activeTab === item.id ? 'border-sky-300/60 shadow-sm' : 'border-sky-300/20 group-hover:border-sky-300/40'}`}>
                 <img
                   src={`${iconBase}${item.metallic}.png`}
                   alt={item.label}
@@ -146,7 +146,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
               </div>
               <span className="relative z-10">{item.label}</span>
               {activeTab === item.id && (
-                <div className="absolute right-0 top-0 bottom-0 w-1 bg-slate-900/30"></div>
+                <div className="absolute right-0 top-0 bottom-0 w-1 bg-sky-300"></div>
               )}
             </button>
 
@@ -168,12 +168,12 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
             )}
             
             {item.id === 'settings' && (
-              <div className="px-5 py-3">
+              <div className="px-1 py-2">
                 <div
-                  className={`w-full flex items-center justify-between p-3 rounded-md border transition-all ${isSyncing ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' : 'bg-white/25 border-black/15 text-black'}`}
+                  className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${isSyncing ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' : 'bg-white/75 border-black/15 text-black shadow-sm'}`}
                 >
                   <div className="flex items-center gap-3">
-                    <div className={`w-8 h-8 rounded-md flex items-center justify-center ${isSyncing ? 'bg-emerald-500 text-white animate-pulse' : 'bg-white/60 text-black'}`}>
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isSyncing ? 'bg-emerald-500 text-white animate-pulse' : 'bg-white text-black shadow-sm'}`}>
                       <i className={`fa-solid fa-rotate text-xs ${isSyncing ? 'animate-spin' : ''}`}></i>
                     </div>
                     <div className="flex flex-col">
@@ -193,12 +193,12 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
         ))}
       </nav>
 
-      <div className="p-6 border-t border-white/15 bg-slate-600/50">
+      <div className="p-5 border-t border-white/15 bg-[#1e242c]/90">
         <div 
-          className="flex items-center gap-4 p-4 bg-slate-600/75 rounded-md border border-white/15 cursor-pointer hover:bg-slate-600 transition-all group" 
+          className="flex items-center gap-4 p-3.5 bg-[#2b323d]/90 rounded-xl border border-white/15 cursor-pointer hover:bg-[#343d4a] transition-all group" 
           onClick={() => setActiveTab('profile')}
         >
-          <div className="w-12 h-12 rounded-md bg-gradient-to-br from-sky-400 via-blue-600 to-blue-950 border border-sky-300/40 flex items-center justify-center text-white text-lg font-black shadow-lg shadow-blue-900/40 group-hover:scale-105 transition-transform">
+          <div className="w-11 h-11 rounded-lg bg-gradient-to-br from-sky-400 via-blue-600 to-blue-950 border border-sky-300/40 flex items-center justify-center text-white text-lg font-black shadow-lg shadow-blue-900/40 group-hover:scale-105 transition-transform">
             {user.name.charAt(0)}
           </div>
           <div className="flex-1 min-w-0">
@@ -214,7 +214,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
           onClick={onLogout}
           disabled={!isOnline || queueLength > 0}
           title={!isOnline ? 'Sin conexión a internet: no puedes cerrar sesión hasta volver a conectarte.' : (queueLength > 0 ? 'Tienes cobros o cambios pendientes de subir al servidor. Conéctate a internet y espera a que sincronice.' : undefined)}
-          className={`w-full flex items-center justify-center gap-3 px-5 py-3.5 mt-4 rounded-md text-[10px] font-black transition-all uppercase tracking-[0.2em] border ${
+          className={`w-full flex items-center justify-center gap-3 px-5 py-3.5 mt-3 rounded-xl text-[10px] font-black transition-all uppercase tracking-[0.2em] border ${
             (!isOnline || queueLength > 0)
               ? 'text-amber-200 bg-amber-500/20 border-amber-300/40 cursor-not-allowed opacity-85'
               : 'bg-gradient-to-b from-red-500 via-red-700 to-red-950 hover:from-red-400 hover:via-red-600 hover:to-red-900 text-white border-red-300/40 shadow-lg shadow-red-950/40 active:scale-95'

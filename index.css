@@ -48,6 +48,47 @@ body,
   background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
 }
 
+.bg-brushed-metal {
+  background-color: #9aa5b4;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.045) 0px,
+      rgba(255, 255, 255, 0.045) 1px,
+      rgba(15, 23, 42, 0.03) 1px,
+      rgba(15, 23, 42, 0.03) 3px
+    ),
+    linear-gradient(
+      135deg,
+      #cbd5e1 0%,
+      #94a3b8 28%,
+      #e2e8f0 52%,
+      #8896a8 76%,
+      #cbd5e1 100%
+    );
+}
+
+/* Esquinas rectas de 90 grados para todos los cuadros, tarjetas, tablas y botones rectangulares (mantiene círculos rounded-full) */
+.rounded-sm,
+.rounded,
+.rounded-md,
+.rounded-lg,
+.rounded-xl,
+.rounded-2xl,
+.rounded-3xl,
+.rounded-tl-md,
+.rounded-tr-md,
+.rounded-bl-md,
+.rounded-br-md,
+.rounded-t-md,
+.rounded-b-md,
+.rounded-t-xl,
+.rounded-b-xl,
+.rounded-t-2xl,
+.rounded-b-2xl {
+  border-radius: 0px !important;
+}
+
 input[type="date"]::-webkit-calendar-picker-indicator {
   cursor: pointer;
   /* Cambio a un tono Azul Marino / Slate-900 para mejor visibilidad */
