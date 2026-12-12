@@ -2834,7 +2834,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
   return (
     <>
       <PullToRefresh onRefresh={async () => { if (onForceSync) await onForceSync(true, 'Actualizando clientes...', true); }}>
-        <div className="space-y-4 md:space-y-6 pb-32 animate-fadeIn w-full px-1">
+        <div className="space-y-4 md:space-y-6 pb-32 animate-fadeIn w-full px-1 dark-invert-panel">
         <div className="bg-white p-2 rounded-md md:rounded-md border border-slate-200 shadow-sm flex flex-wrap items-center gap-1">
           <button onClick={() => setViewMode('nuevos')} className={`flex-1 min-w-[120px] py-3 md:py-4 rounded-md md:rounded-md font-black text-[10px] md:text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${viewMode === 'nuevos' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:bg-slate-50'}`}><i className="fa-solid fa-clipboard-list"></i> {((t as any).clients?.tabs || {}).records}</button>
           <button onClick={() => setViewMode('gestion')} className={`flex-1 min-w-[120px] py-3 md:py-4 rounded-md md:rounded-md font-black text-[10px] md:text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${viewMode === 'gestion' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-500 hover:bg-slate-50'}`}><i className="fa-solid fa-user-plus"></i> {((t as any).clients?.tabs || {}).add}</button>

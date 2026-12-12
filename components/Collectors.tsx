@@ -188,7 +188,7 @@ const Collectors: React.FC<CollectorsProps> = ({ state, onAddUser, onUpdateUser,
   );
 
   return (
-    <div className="space-y-6 animate-fadeIn pb-24">
+    <div className="space-y-6 animate-fadeIn pb-24 dark-invert-panel">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 md:p-6 rounded-2xl md:rounded-[2.5rem] border border-slate-100 shadow-sm">
         <div className="flex items-center gap-3">
           <button

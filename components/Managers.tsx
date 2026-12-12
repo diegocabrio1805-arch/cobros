@@ -264,7 +264,7 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
     });
 
   return (
-    <div className="space-y-6 animate-fadeIn pb-24 px-1">
+    <div className="space-y-6 animate-fadeIn pb-24 px-1 dark-invert-panel">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 md:p-6 rounded-none border border-slate-200 shadow-sm text-center md:text-left">
         <div className="flex items-center gap-3">
           <button
@@ -622,9 +622,8 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
                       value={formData.expiryDate}
                       onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
                       className="w-full px-5 py-3.5 bg-slate-50 border border-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-black text-slate-950 shadow-inner text-xs uppercase"
-                      style={{ colorScheme: 'light' }}
+                      style={{ colorScheme: 'dark' }}
                     />
-                    <i className="fa-solid fa-calendar-alt absolute right-4 top-1/2 -translate-y-1/2 text-slate-700 pointer-events-none"></i>
                   </div>
                 </div>
 

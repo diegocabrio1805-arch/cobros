@@ -3,6 +3,7 @@ import { CURRENT_VERSION_ID } from '../hooks/useAppInitialization';
 import { User, Role, AppState, CountryCode } from '../types';
 import { getTranslation } from '../utils/translations';
 import { formatCountryTime, getCountryName, getTimeZoneForCountry } from '../utils/helpers';
+import { spawnGoldenSparks } from '../utils/goldenSparks';
 
 const SidebarClock: React.FC<{ countryCode: CountryCode }> = React.memo(({ countryCode }) => {
   const [currentDateStr, setCurrentDateStr] = useState<string>('');
@@ -130,7 +131,10 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
         {filteredItems.map((item) => (
           <React.Fragment key={item.id}>
             <button
-              onClick={() => setActiveTab(item.id)}
+              onClick={(e) => {
+                spawnGoldenSparks(e);
+                setActiveTab(item.id);
+              }}
               className={`w-full flex items-center gap-4 px-4 py-3 rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all group relative overflow-hidden ${activeTab === item.id
                 ? 'bg-gradient-to-b from-[#1e529e] to-[#12366e] text-white border border-sky-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_0_16px_rgba(56,189,248,0.28)]'
                 : 'bg-gradient-to-b from-[#133568] to-[#0b2144] hover:from-[#194382] hover:to-[#0f2c59] text-white border border-sky-300/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_4px_10px_rgba(0,0,0,0.3)]'

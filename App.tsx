@@ -5,6 +5,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { supabase } from './utils/supabaseClient';
 import { getTranslation } from './utils/translations';
 import { formatCurrency, formatLocalDate } from './utils/helpers';
+import { spawnGoldenSparks } from './utils/goldenSparks';
 import { useAppInitialization, CURRENT_VERSION_ID } from './hooks/useAppInitialization';
 import { useAppSyncEngine } from './hooks/useAppSyncEngine';
 import { useAppActions } from './hooks/useAppActions';
@@ -344,7 +345,7 @@ const App: React.FC = () => {
               }).map((item) => (
                 <button 
                   key={item.id} 
-                  onClick={() => { setActiveTab(item.id); setIsMobileMenuOpen(false); }} 
+                  onClick={(e) => { spawnGoldenSparks(e); setActiveTab(item.id); setIsMobileMenuOpen(false); }} 
                   className={`flex items-center gap-2.5 p-2.5 rounded-xl transition-all border ${activeTab === item.id ? 'bg-white text-black border-slate-300 shadow-lg' : 'bg-slate-900 text-white border-slate-700/80 active:bg-slate-800 shadow-sm'}`}
                 >
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden shrink-0 border ${activeTab === item.id ? 'border-slate-300' : 'border-white/15'}`}>

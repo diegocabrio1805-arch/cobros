@@ -1568,7 +1568,7 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
   };
 
   return (
-    <div className="flex flex-col space-y-4 animate-fadeIn max-w-7xl mx-auto pb-24 px-1 md:px-0">
+    <div className="flex flex-col space-y-4 animate-fadeIn max-w-7xl mx-auto pb-24 px-1 md:px-0 dark-invert-panel">
 
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 md:p-6 rounded-md border border-slate-100 shadow-sm">
