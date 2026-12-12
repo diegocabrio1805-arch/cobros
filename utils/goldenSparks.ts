@@ -1,10 +1,18 @@
 import type React from 'react';
 
 /**
- * Lanza chispas y destellos dorados estilo varita mágica por los cuatro costados del botón pulsado.
+ * Lanza chispas y destellos dorados estilo varita mágica por los cuatro costados del botón pulsado
+ * y ejecuta opcionalmente la navegación tras pintar el inicio del destello (~200 ms).
  */
-export function spawnGoldenSparks(e: React.MouseEvent<HTMLElement>): void {
-  if (typeof document === 'undefined') return;
+export function spawnGoldenSparks(
+  e: React.MouseEvent<HTMLElement>,
+  onAfterSpark?: () => void,
+  delayMs = 200
+): void {
+  if (typeof document === 'undefined') {
+    onAfterSpark?.();
+    return;
+  }
 
   const rect = e.currentTarget.getBoundingClientRect();
   const container = document.createElement('div');
@@ -40,25 +48,21 @@ export function spawnGoldenSparks(e: React.MouseEvent<HTMLElement>): void {
     let ty = 0;
 
     if (side === 0) {
-      // Borde superior -> hacia arriba
       originX = rect.left + rect.width * (0.08 + Math.random() * 0.84);
       originY = rect.top;
       tx = (Math.random() - 0.5) * 44;
       ty = -(18 + Math.random() * 40);
     } else if (side === 1) {
-      // Borde derecho -> hacia la derecha
       originX = rect.right;
       originY = rect.top + rect.height * (0.1 + Math.random() * 0.8);
       tx = 20 + Math.random() * 52;
       ty = (Math.random() - 0.5) * 38;
     } else if (side === 2) {
-      // Borde inferior -> hacia abajo
       originX = rect.left + rect.width * (0.08 + Math.random() * 0.84);
       originY = rect.bottom;
       tx = (Math.random() - 0.5) * 44;
       ty = 18 + Math.random() * 40;
     } else {
-      // Borde izquierdo -> hacia la izquierda
       originX = rect.left;
       originY = rect.top + rect.height * (0.1 + Math.random() * 0.8);
       tx = -(20 + Math.random() * 52);
@@ -86,7 +90,16 @@ export function spawnGoldenSparks(e: React.MouseEvent<HTMLElement>): void {
   }
 
   document.body.appendChild(container);
+  // Forzar reflow para que la animación arranque antes de cambiar de pestaña
+  void container.offsetWidth;
+
+  if (onAfterSpark) {
+    window.setTimeout(() => {
+      onAfterSpark();
+    }, delayMs);
+  }
+
   window.setTimeout(() => {
     container.remove();
-  }, 1100);
+  }, 1150);
 }

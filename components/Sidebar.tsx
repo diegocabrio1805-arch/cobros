@@ -132,8 +132,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
           <React.Fragment key={item.id}>
             <button
               onClick={(e) => {
-                spawnGoldenSparks(e);
-                setActiveTab(item.id);
+                spawnGoldenSparks(e, () => setActiveTab(item.id));
               }}
               className={`w-full flex items-center gap-4 px-4 py-3 rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all group relative overflow-hidden ${activeTab === item.id
                 ? 'bg-gradient-to-b from-[#1e529e] to-[#12366e] text-white border border-sky-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_0_16px_rgba(56,189,248,0.28)]'
