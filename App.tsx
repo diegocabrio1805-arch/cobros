@@ -273,7 +273,7 @@ const App: React.FC = () => {
 
         {/* MOBILE HEADER */}
         <header className="md:hidden bg-[#384656] border-b border-white/10 pt-6 pb-1.5 pr-3 pl-0 h-[132px] sticky top-0 z-[999] shadow-md flex items-center justify-between gap-2">
-          <div className="h-full flex items-center min-w-0">
+          <div className="h-full flex items-center min-w-0" onClick={() => isMobileMenuOpen && setIsMobileMenuOpen(false)}>
             <div className="h-full overflow-hidden bg-[#384656] shrink-0">
               <img
                 src={`${import.meta.env.BASE_URL}icons/logo-navidad.jpg`}
@@ -298,17 +298,19 @@ const App: React.FC = () => {
             </div>
           </div>
 
-          {/* FLOATING MENU BUTTON */}
-          <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className={`md:hidden fixed left-3 top-[140px] z-[1000] w-11 h-11 rounded-2xl flex items-center justify-center transition-all shadow-lg ${isMobileMenuOpen ? 'bg-orange-500 text-white shadow-orange-300/50' : 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-amber-400/40'}`}
-          >
-            <i className={`fa-solid ${isMobileMenuOpen ? 'fa-xmark' : 'fa-bars-staggered'} text-base`}></i>
-          </button>
+          {/* FLOATING MENU BUTTON (oculto mientras el menú de opciones móvil está abierto) */}
+          {!isMobileMenuOpen && (
+            <button
+              onClick={() => setIsMobileMenuOpen(true)}
+              className="md:hidden fixed left-3 top-[140px] z-[1000] w-11 h-11 rounded-2xl flex items-center justify-center transition-all shadow-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-amber-400/40"
+            >
+              <i className="fa-solid fa-bars-staggered text-base"></i>
+            </button>
+          )}
 
           {/* MOBILE MENU OVERLAY */}
           {isMobileMenuOpen && (
-            <div className="fixed inset-0 top-[132px] left-0 w-full h-[calc(100vh-132px)] bg-[linear-gradient(180deg,#2d343e_0%,#3c4552_40%,#1c2128_100%)] border-b border-white/15 pt-14 pb-6 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
+            <div className="fixed inset-0 top-[132px] left-0 w-full h-[calc(100vh-132px)] bg-[linear-gradient(180deg,#2d343e_0%,#3c4552_40%,#1c2128_100%)] border-b border-white/15 pt-4 pb-6 px-4 grid grid-cols-2 gap-2 animate-fadeIn shadow-2xl z-[990] overflow-y-auto">
               <div className="col-span-2 mb-2 flex flex-col gap-2">
                 <WeatherWidget />
                 
