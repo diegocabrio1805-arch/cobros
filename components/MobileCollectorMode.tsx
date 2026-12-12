@@ -15,7 +15,7 @@ const openWhatsApp = (phone: string, text: string, countryCode: string) => {
 };
 import PullToRefresh from './PullToRefresh';
 import { getTranslation } from '../utils/translations';
-import { ColoredReceipt } from './ColoredReceipt';
+import { ColoredReceipt, PrintableReceiptCard } from './ColoredReceipt';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '../utils/supabaseClient';
@@ -844,18 +844,8 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
 
         {/* DOM Oculto para HTML2Canvas */}
         {receipt && (
-          <div id="receipt-container-hidden-route" style={{ position: 'fixed', left: '-5000px', top: '0', opacity: '0', pointerEvents: 'none', zIndex: -1, background: 'white', width: '400px', padding: '20px' }}>
-            <div ref={receiptCardRef} className="bg-white p-6 border-2 border-slate-900 rounded-lg text-black font-mono text-sm leading-relaxed whitespace-pre-wrap">
-              <div className="text-center mb-4">
-                <h2 className="text-xl font-black uppercase">{state.settings.companyName || 'ANEXO'}</h2>
-                <p className="text-[10px] uppercase font-bold text-slate-500">{state.settings.companyAlias || ''}</p>
-                <div className="h-px bg-slate-900 my-2"></div>
-              </div>
-              <ColoredReceipt receipt={receipt || ''} />
-              <div className="mt-4 pt-4 border-t border-dashed border-slate-400 text-center">
-                <p className="text-[10px] font-black uppercase">¡Gracias por su confianza!</p>
-              </div>
-            </div>
+          <div id="receipt-container-hidden-route" style={{ position: 'fixed', left: '-5000px', top: '0', opacity: '0', pointerEvents: 'none', zIndex: -1, background: '#ffffff', width: '400px', padding: '20px', boxSizing: 'border-box' }}>
+            <PrintableReceiptCard receipt={receipt || ''} settings={state.settings} cardRef={receiptCardRef} showShareAccount={false} />
           </div>
         )}
       </div>
