@@ -2259,7 +2259,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
 
       {/* CONTENEDOR OCULTO PARA CAPTURA DE RECIBO EN IMAGEN */}
       {receipt && (
-        <div id="receipt-container-hidden-loans" style={{ position: 'fixed', left: '-5000px', top: '0', opacity: '0', pointerEvents: 'none', zIndex: -1, background: '#ffffff', width: '400px', padding: '20px', boxSizing: 'border-box' }}>
+        <div id="receipt-container-hidden-loans" style={{ position: 'fixed', left: '-5000px', top: '0', opacity: '0', pointerEvents: 'none', zIndex: -1, background: '#ffffff', width: '400px', padding: '8px', boxSizing: 'border-box' }}>
           <PrintableReceiptCard receipt={receipt || ''} settings={state.settings} cardRef={receiptCardRef} />
         </div>
       )}

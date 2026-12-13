@@ -844,7 +844,7 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
 
         {/* DOM Oculto para HTML2Canvas */}
         {receipt && (
-          <div id="receipt-container-hidden-route" style={{ position: 'fixed', left: '-5000px', top: '0', opacity: '0', pointerEvents: 'none', zIndex: -1, background: '#ffffff', width: '400px', padding: '20px', boxSizing: 'border-box' }}>
+          <div id="receipt-container-hidden-route" style={{ position: 'fixed', left: '-5000px', top: '0', opacity: '0', pointerEvents: 'none', zIndex: -1, background: '#ffffff', width: '400px', padding: '8px', boxSizing: 'border-box' }}>
             <PrintableReceiptCard receipt={receipt || ''} settings={state.settings} cardRef={receiptCardRef} showShareAccount={false} />
           </div>
         )}
