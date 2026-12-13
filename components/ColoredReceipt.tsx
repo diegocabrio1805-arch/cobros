@@ -21,9 +21,9 @@ export const ColoredReceipt: React.FC<ColoredReceiptProps> = ({ receipt }) => {
     <div
       style={{
         fontFamily: "'Consolas', 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace",
-        fontSize: '12.5px',
+        fontSize: '14.5px',
         fontWeight: 800,
-        lineHeight: 1.55,
+        lineHeight: 1.5,
         color: COLOR_HEX.black,
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
@@ -146,14 +146,14 @@ export const PrintableReceiptCard: React.FC<PrintableReceiptCardProps> = ({
     ref={cardRef}
     style={{
       backgroundColor: '#ffffff',
-      padding: '22px 20px',
+      padding: '18px 14px',
       border: '2px solid #0f172a',
       borderRadius: '6px',
       color: '#000000',
       fontFamily: "'Consolas', 'Liberation Mono', 'DejaVu Sans Mono', 'Courier New', monospace",
-      fontSize: '12.5px',
+      fontSize: '14.5px',
       fontWeight: 800,
-      lineHeight: 1.55,
+      lineHeight: 1.5,
       whiteSpace: 'pre-wrap',
       width: '360px',
       boxSizing: 'border-box',
@@ -162,7 +162,7 @@ export const PrintableReceiptCard: React.FC<PrintableReceiptCardProps> = ({
     <div style={{ textAlign: 'center', marginBottom: '14px' }}>
       <h2
         style={{
-          fontSize: '20px',
+          fontSize: '23px',
           fontWeight: 900,
           textTransform: 'uppercase',
           margin: 0,
@@ -176,7 +176,7 @@ export const PrintableReceiptCard: React.FC<PrintableReceiptCardProps> = ({
       {settings.companyAlias ? (
         <p
           style={{
-            fontSize: '10px',
+            fontSize: '12px',
             textTransform: 'uppercase',
             fontWeight: 700,
             color: '#64748b',
@@ -202,7 +202,7 @@ export const PrintableReceiptCard: React.FC<PrintableReceiptCardProps> = ({
     >
       <p
         style={{
-          fontSize: '10px',
+          fontSize: '12px',
           fontWeight: 900,
           textTransform: 'uppercase',
           margin: 0,
@@ -215,7 +215,7 @@ export const PrintableReceiptCard: React.FC<PrintableReceiptCardProps> = ({
       {showShareAccount && (
         <p
           style={{
-            fontSize: '9px',
+            fontSize: '11px',
             margin: '4px 0 0 0',
             color: '#334155',
             fontFamily: 'system-ui, -apple-system, sans-serif',
