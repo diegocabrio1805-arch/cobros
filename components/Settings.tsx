@@ -35,6 +35,25 @@ const Settings: React.FC<SettingsProps> = ({ state, updateSettings, setActiveTab
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [printerDevices, setPrinterDevices] = useState<any[]>([]);
   const [scanningPrinters, setScanningPrinters] = useState(false);
+  const [connectingPrinterId, setConnectingPrinterId] = useState<string | null>(null);
+  const [testingPrint, setTestingPrint] = useState(false);
+
+  // Pausar el connectionKeeper en segundo plano mientras el modal de impresoras está abierto
+  // para que no compita por el adaptador Bluetooth al buscar o conectar manualmente.
+  useEffect(() => {
+    let active = true;
+    import('../services/bluetoothPrinterService')
+      .then(({ setManualBluetoothMode }) => {
+        if (active) setManualBluetoothMode(showPrinterModal);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      import('../services/bluetoothPrinterService')
+        .then(({ setManualBluetoothMode }) => setManualBluetoothMode(false))
+        .catch(() => {});
+    };
+  }, [showPrinterModal]);
 
   // --- LOCAL FORM STATE FOR COMPANY DATA (Prevents sync overwrites) ---
   const [localForm, setLocalForm] = useState({
@@ -212,7 +231,7 @@ const Settings: React.FC<SettingsProps> = ({ state, updateSettings, setActiveTab
       const { listBondedDevices, checkBluetoothEnabled, enableBluetooth, connectToPrinter } = await import('../services/bluetoothPrinterService');
       
       // Fallback para Navegadores Web (PC o Chrome Móvil sin APK)
-      const hasCordova = !!(window as any).cordova || !!(window as any).BluetoothSerial;
+      const hasCordova = !!(window as any).cordova || !!(window as any).BluetoothSerial || !!(window as any).bluetoothSerial;
       if (!hasCordova) {
         if (!('bluetooth' in navigator)) {
           alert("Tu navegador no soporta Web Bluetooth. Usa Chrome o la app nativa (APK).");
@@ -221,7 +240,7 @@ const Settings: React.FC<SettingsProps> = ({ state, updateSettings, setActiveTab
         }
         
         // El navegador pedirá al usuario que seleccione un dispositivo mediante un popup nativo
-        const connected = await connectToPrinter(undefined, true, false);
+        const connected = await connectToPrinter(undefined, true, false, 1);
         if (connected) {
           alert("Impresora vinculada exitosamente vía Web Bluetooth.");
           setConnectedDevice("Impresora Web Bluetooth");
@@ -252,35 +271,50 @@ const Settings: React.FC<SettingsProps> = ({ state, updateSettings, setActiveTab
   };
 
   const handleSelectPrinter = async (device: any) => {
+    const targetAddr = device?.address || device?.id;
+    if (!targetAddr || connectingPrinterId) return;
+
+    setConnectingPrinterId(targetAddr);
     try {
-      const { connectToPrinter } = await import('../services/bluetoothPrinterService');
-      const connected = await connectToPrinter(device.id);
+      const { connectToPrinter, startConnectionKeeper, setManualBluetoothMode } = await import('../services/bluetoothPrinterService');
+      const connected = await connectToPrinter(targetAddr, true, false, 2);
       if (connected) {
-        alert(`Conectado a ${device.name}`);
-        setConnectedDevice(device.name);
-        localStorage.setItem('printer_name', device.name);
+        const displayName = device.name || targetAddr;
+        setConnectedDevice(displayName);
+        localStorage.setItem('printer_name', displayName);
+        setManualBluetoothMode(false);
+        startConnectionKeeper();
         setShowPrinterModal(false);
+        alert(`Conectado a ${displayName}`);
       } else {
-        alert("No se pudo conectar.");
+        alert("No se pudo conectar. Verifica que la impresora esté encendida y cerca.");
       }
     } catch (e) {
       alert("Error al conectar.");
+    } finally {
+      setConnectingPrinterId(null);
     }
   };
 
   const handleTestPrint = async () => {
+    if (testingPrint) return;
+    setTestingPrint(true);
     try {
       const { printText, isPrinterConnected, connectToPrinter } = await import('../services/bluetoothPrinterService');
       if (!(await isPrinterConnected())) {
-        await connectToPrinter();
+        const ok = await connectToPrinter(undefined, false, false, 2);
+        if (!ok) {
+          alert("❌ No se pudo conectar a la impresora. Verifica que esté encendida.");
+          return;
+        }
       }
-      setTimeout(async () => {
-        const success = await printText("PRUEBA DE IMPRESION\n\nEXITOSA\n\n................................\n\n");
-        if (success) alert("✅ Prueba enviada");
-        else alert("❌ Error al enviar");
-      }, 500);
+      const success = await printText("PRUEBA DE IMPRESION\n\nEXITOSA\n\n................................\n\n");
+      if (success) alert("✅ Prueba enviada");
+      else alert("❌ Error al enviar");
     } catch (e: any) {
       alert("Error: " + e.message);
+    } finally {
+      setTestingPrint(false);
     }
   };
 
@@ -936,10 +970,11 @@ const Settings: React.FC<SettingsProps> = ({ state, updateSettings, setActiveTab
 
           <button
             onClick={handleTestPrint}
-            className="w-full p-5 rounded-none border-2 border-slate-900 bg-slate-900 text-white flex items-center justify-center gap-4 transition-all shadow-lg active:scale-95"
+            disabled={testingPrint}
+            className={`w-full p-5 rounded-none border-2 flex items-center justify-center gap-4 transition-all shadow-lg ${testingPrint ? 'border-slate-400 bg-slate-500 text-white cursor-wait' : 'border-slate-900 bg-slate-900 text-white active:scale-95'}`}
           >
-            <i className="fa-solid fa-vial text-xl"></i>
-            <span className="text-[10px] font-black uppercase tracking-widest text-center">{t.settingsPage?.testPrintBtn || "PROBAR IMPRESIÓN"}</span>
+            {testingPrint ? <i className="fa-solid fa-circle-notch fa-spin text-xl"></i> : <i className="fa-solid fa-vial text-xl"></i>}
+            <span className="text-[10px] font-black uppercase tracking-widest text-center">{testingPrint ? 'IMPRIMIENDO...' : (t.settingsPage?.testPrintBtn || "PROBAR IMPRESIÓN")}</span>
           </button>
         </div>
         <p className="text-[9px] font-bold text-slate-400 mt-4 uppercase tracking-widest leading-relaxed">
@@ -1095,21 +1130,33 @@ const Settings: React.FC<SettingsProps> = ({ state, updateSettings, setActiveTab
                       <p className="text-[9px] mt-2">{t.settingsPage?.printerBluetoothHint || "Asegúrate de haber vinculado tu impresora en los ajustes de Bluetooth del celular."}</p>
                     </div>
                   ) : (
-                    printerDevices.map((dev, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => handleSelectPrinter(dev)}
-                        className="w-full text-left p-3 bg-slate-50 border border-slate-100 rounded-xl hover:bg-blue-50 hover:border-blue-200 transition-all group"
-                      >
-                        <div className="flex justify-between items-center">
-                          <div>
-                            <p className="font-black text-slate-700 uppercase text-xs">{dev.name || (t.settingsPage?.unknownDevice || 'Desconocido')}</p>
-                            <p className="font-mono text-[9px] text-slate-400">{dev.address || dev.id}</p>
+                    printerDevices.map((dev, idx) => {
+                      const devAddr = dev.address || dev.id;
+                      const isConnectingThis = connectingPrinterId === devAddr;
+                      return (
+                        <button
+                          key={devAddr || idx}
+                          onClick={() => handleSelectPrinter(dev)}
+                          disabled={!!connectingPrinterId}
+                          className={`w-full text-left p-3 border rounded-xl transition-all group ${isConnectingThis ? 'bg-blue-50 border-blue-400' : 'bg-slate-50 border-slate-100 hover:bg-blue-50 hover:border-blue-200'} ${connectingPrinterId && !isConnectingThis ? 'opacity-50' : ''}`}
+                        >
+                          <div className="flex justify-between items-center">
+                            <div>
+                              <p className="font-black text-slate-700 uppercase text-xs">{dev.name || (t.settingsPage?.unknownDevice || 'Desconocido')}</p>
+                              <p className="font-mono text-[9px] text-slate-400">{devAddr}</p>
+                            </div>
+                            {isConnectingThis ? (
+                              <span className="flex items-center gap-1.5 text-[10px] font-black uppercase text-blue-600">
+                                <i className="fa-solid fa-circle-notch fa-spin"></i>
+                                CONECTANDO...
+                              </span>
+                            ) : (
+                              <i className="fa-solid fa-chevron-right text-slate-300 group-hover:text-blue-500"></i>
+                            )}
                           </div>
-                          <i className="fa-solid fa-chevron-right text-slate-300 group-hover:text-blue-500"></i>
-                        </div>
-                      </button>
-                    ))
+                        </button>
+                      );
+                    })
                   )}
                 </div>
               </div>
