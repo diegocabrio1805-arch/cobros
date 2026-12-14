@@ -226,6 +226,12 @@ body,
   border-color: rgba(255, 255, 255, 0.22) !important;
 }
 
+.dark-invert-panel input.light-surface-input {
+  background-color: #334155 !important;
+  color: #ffffff !important;
+  border-color: #94a3b8 !important;
+}
+
 .dark-invert-panel input::placeholder,
 .dark-invert-panel textarea::placeholder {
   color: #94a3b8 !important;

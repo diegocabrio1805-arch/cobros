@@ -42,7 +42,7 @@ export const translations = {
     menu: {
       dashboard: 'Panel Principal',
       clients: 'Clientes',
-      loans: 'Cobros',
+      loans: 'Cobrar',
       route: 'Ruta de Cobro',
       notifications: 'Recordatorios',
       collectors: 'Rutas / Cobradores',

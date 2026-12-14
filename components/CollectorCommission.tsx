@@ -1741,23 +1741,23 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
           {isPowerUser && (
             <>
               {/* Valor Recaudo */}
-              <div className="flex-1 text-center space-y-1">
-            <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{(t as any).commissionBook.summary.filteredCollection}</p>
-            <p className="text-2xl font-black text-slate-800 font-mono">{formatCurrency(totalCollectedInRange, state.settings)}</p>
+              <div className="flex-1 text-center space-y-1 bg-slate-800 border border-slate-600 p-4 rounded-md shadow-md">
+            <p className="text-[8px] font-black text-slate-300 uppercase tracking-widest">{(t as any).commissionBook.summary.filteredCollection}</p>
+            <p className="text-2xl font-black text-white font-mono">{formatCurrency(totalCollectedInRange, state.settings)}</p>
           </div>
 
           <i className="fa-solid fa-plus text-slate-300 text-lg"></i>
 
           {/* Sencillo Editable */}
-          <div className="flex-1 text-center space-y-2">
-            <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{(t as any).commissionBook.summary.baseSalary}</p>
+          <div className="flex-1 text-center space-y-2 bg-slate-800 border border-slate-600 p-4 rounded-md shadow-md">
+            <p className="text-[8px] font-black text-slate-300 uppercase tracking-widest">{(t as any).commissionBook.summary.baseSalary}</p>
             <div className="flex items-center justify-center gap-2">
-              <span className="text-xl font-black text-slate-400">$</span>
+              <span className="text-xl font-black text-slate-200">$</span>
               <FastInput 
                 type="number" 
                 value={sencilloAmount === 0 ? '' : sencilloAmount} 
                 onChange={(e) => setSencilloAmount(e.target.value === '' ? 0 : Number(e.target.value))} 
-                className="w-28 bg-slate-100 text-center font-black rounded-md py-2 text-xl outline-none focus:ring-2 focus:ring-blue-500 text-black shadow-inner" 
+                className="light-surface-input w-28 bg-slate-700 border border-slate-400 text-center font-black rounded-md py-2 text-xl outline-none focus:ring-2 focus:ring-blue-400 text-white shadow-inner" 
                 placeholder="0"
               />
             </div>
@@ -1840,9 +1840,9 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
           )}
 
           {/* Total a Rendir */}
-          <div className="flex-1 text-center md:text-right space-y-1 bg-slate-900 text-white p-5 rounded-md shadow-xl">
-            <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{(t as any).commissionBook.summary.totalToYield}</p>
-            <p className="text-3xl font-black text-blue-400 font-mono">{formatCurrency(totalCollectedInRange + sencilloAmount - totalExpenseAmount, state.settings)}</p>
+          <div className="flex-1 text-center md:text-right space-y-1 bg-slate-700 border-2 border-blue-400/70 text-white p-5 rounded-md shadow-xl">
+            <p className="text-[8px] font-black text-slate-200 uppercase tracking-widest">{(t as any).commissionBook.summary.totalToYield}</p>
+            <p className="text-3xl font-black text-sky-300 font-mono">{formatCurrency(totalCollectedInRange + sencilloAmount - totalExpenseAmount, state.settings)}</p>
           </div>
 
         </div>
@@ -1850,15 +1850,15 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
 
       {/* FILTROS DE HISTORIAL EXCEL */}
       <div className="flex flex-col sm:flex-row items-center gap-4 bg-white p-4 rounded-md border border-slate-200 shadow-xl mt-8">
-        <button onClick={() => setShowExcelModal(true)} className="w-full sm:w-auto px-6 py-4 bg-slate-900 text-white rounded-md font-black text-[10px] uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all">
-          <i className="fa-solid fa-table-list text-emerald-400"></i> {(t as any).commissionBook.buttons.viewHistoryExcel}
+        <button onClick={() => setShowExcelModal(true)} className="w-full sm:w-auto px-6 py-4 bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white rounded-md font-black text-[10px] uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all">
+          <i className="fa-solid fa-table-list text-emerald-300"></i> {(t as any).commissionBook.buttons.viewHistoryExcel}
         </button>
 
-        <div className="flex items-center gap-2 bg-slate-50 px-4 py-3 rounded-md border border-slate-200 w-full sm:w-auto relative">
-          <i className="fa-solid fa-route text-blue-600 text-xs"></i>
+        <div className="flex items-center gap-2 bg-slate-700 hover:bg-slate-600 px-4 py-3 rounded-md border border-slate-500 w-full sm:w-auto relative transition-colors">
+          <i className="fa-solid fa-route text-sky-300 text-xs"></i>
           
           <div className="relative w-full cursor-pointer" onClick={() => setIsDropdownOpen(!isDropdownOpen)}>
-            <div className="flex items-center justify-between text-[10px] font-black text-slate-700 uppercase tracking-widest min-w-[180px]">
+            <div className="flex items-center justify-between text-[10px] font-black text-white uppercase tracking-widest min-w-[180px]">
               <span className="truncate max-w-[150px]">
                 {selectedHistoricalRoutes.includes('all') 
                   ? (t as any).commissionBook.buttons.consolidatedBranch 
