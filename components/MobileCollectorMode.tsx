@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import FastInput from './FastInput';
 import { AppState, Client, CollectionLogType, LoanStatus, Role } from '../types';
 import { formatCurrency, parseAmount, calculateTotalPaidFromLogs, generateUUID, getDaysOverdue, generateReceiptText, getReceiptCollectorName, convertReceiptForWhatsApp, normalizePhone, getSearchRelevanceScore } from '../utils/helpers';
+import { spawnMoneyConfirmAnim, spawnNoPayConfirmAnim } from '../utils/moneyConfirmAnim';
 
 // Helper optimizado: abre WhatsApp sin bloquear/cerrar la app en Android (igual que Clients.tsx)
 const openWhatsApp = (phone: string, text: string, countryCode: string) => {
@@ -672,6 +673,7 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                                    if (isQrProcessing) {
                                      handleGenerateQrMobile(client.id);
                                    } else {
+                                     spawnMoneyConfirmAnim();
                                      handleAction(client.id, CollectionLogType.PAYMENT);
                                    }
                                  }}
@@ -702,7 +704,7 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                   <div className="grid grid-cols-2 gap-2 mt-2">
                      {loan && (
                        <>
-                         <button disabled={isProcessing} onClick={() => handleAction(client.id, CollectionLogType.NO_PAGO)} className="bg-red-900/30 text-red-400 border border-red-900/50 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black active:scale-95 text-center flex items-center justify-center">{lang === 'fr' ? 'NON-PAIEMENT' : lang === 'pt' ? 'NÃO PAGO' : 'NO PAGO'}</button>
+                         <button disabled={isProcessing} onClick={() => { spawnNoPayConfirmAnim(); handleAction(client.id, CollectionLogType.NO_PAGO); }} className="bg-red-900/30 text-red-400 border border-red-900/50 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black active:scale-95 text-center flex items-center justify-center">{lang === 'fr' ? 'NON-PAIEMENT' : lang === 'pt' ? 'NÃO PAGO' : 'NO PAGO'}</button>
                          <button onClick={() => setShowHistoryFor(showHistoryFor === client.id ? null : client.id)} className="bg-slate-800 text-slate-300 border border-slate-700 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black active:scale-95 text-center flex items-center justify-center gap-1">
                             <i className="fa-solid fa-clock-rotate-left"></i> {showHistoryFor === client.id ? (lang === 'fr' ? 'CACHER' : 'OCULTAR') : (lang === 'fr' ? 'HISTORIQUE' : lang === 'pt' ? 'HISTÓRICO' : 'HISTORIAL')}
                          </button>

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { AppState, Loan, LoanStatus, Role, PaymentStatus, CollectionLog, CollectionLogType, Client, Frequency, Penalty } from '../types';
 import { formatCurrency, generateReceiptText, getReceiptCollectorName, getDaysOverdue, formatDate, generateUUID, ReceiptData, calculateTotalPaidFromLogs, convertReceiptForWhatsApp, normalizePhone, getSearchRelevanceScore } from '../utils/helpers';
 import { getTranslation } from '../utils/translations';
+import { spawnMoneyConfirmAnim, spawnNoPayConfirmAnim } from '../utils/moneyConfirmAnim';
 import { generateAIStatement, generateNoPaymentAIReminder } from '../services/geminiService';
 import { ColoredReceipt, PrintableReceiptCard } from './ColoredReceipt';
 import PenaltyModal from './PenaltyModal';
@@ -1850,7 +1851,10 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                         if (isQrPayment) {
                           handleGenerateQrLoans();
                         } else {
-                          selectedLoanId && handleQuickAction(selectedLoanId, CollectionLogType.PAYMENT, paymentAmount, isVirtualPayment, isRenewalPayment);
+                          if (selectedLoanId) {
+                            spawnMoneyConfirmAnim();
+                            handleQuickAction(selectedLoanId, CollectionLogType.PAYMENT, paymentAmount, isVirtualPayment, isRenewalPayment);
+                          }
                         }
                       }}
                       disabled={isProcessingPayment}
@@ -2244,6 +2248,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                 </button>
                 <button
                   onClick={() => {
+                    spawnNoPayConfirmAnim();
                     handleQuickAction(noPayLoanId, CollectionLogType.NO_PAGO, undefined, false, false, noPayNotes);
                     setNoPayLoanId(null);
                   }}

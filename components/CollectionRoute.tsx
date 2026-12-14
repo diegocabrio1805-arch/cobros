@@ -10,6 +10,7 @@ import PenaltyModal from './PenaltyModal';
 import { Geolocation } from '@capacitor/geolocation';
 import PullToRefresh from './PullToRefresh';
 import { getFastLocation } from '../utils/gpsHelper';
+import { spawnMoneyConfirmAnim } from '../utils/moneyConfirmAnim';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 // Helper optimizado: abre WhatsApp sin delay ni bloqueo de popup
@@ -1097,6 +1098,7 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
                           if (isQrProcessing) {
                             handleGenerateQr();
                           } else {
+                            spawnMoneyConfirmAnim();
                             handleAction(selectedClient!, item.id, CollectionLogType.PAYMENT, finalAmount, isVirtualProcessing, isRenewalProcessing);
                           }
                         }}
