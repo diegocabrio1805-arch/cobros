@@ -432,8 +432,12 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                 printText(receiptText).catch(e => console.error("Auto print failed", e));
              });
 
-             // FIX: Usar '_system' en Capacitor para NO cerrar la app
-             openWhatsApp(client.phone, 'registro', state.settings.country);
+             // FIX: Usar '_system' en Capacitor para NO cerrar la app (espera 900ms para mostrar animación $)
+             const payPhone = client.phone;
+             const payCountry = state.settings.country;
+             window.setTimeout(() => {
+               openWhatsApp(payPhone, 'registro', payCountry);
+             }, 900);
           }
       } else {
           // NO PAGO: enviar WhatsApp y limpiar selección
@@ -453,8 +457,13 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                  message = `Hola ${client.name}, te informamos que hoy no se registró tu pago. Tu saldo pendiente es de ${formatCurrency(remainingBalance, state.settings)} y cuentas con ${daysOverdue} días de atraso. Por favor, ponte al día para evitar inconvenientes gracias`;
              }
 
-             // FIX: Usar '_system' en Capacitor para NO cerrar la app
-             openWhatsApp(client.phone, message, state.settings.country);
+             // FIX: Usar '_system' en Capacitor para NO cerrar la app (espera 900ms para mostrar animación No Pago)
+             const noPayPhone = client.phone;
+             const noPayMsg = message;
+             const noPayCountry = state.settings.country;
+             window.setTimeout(() => {
+               openWhatsApp(noPayPhone, noPayMsg, noPayCountry);
+             }, 900);
           }
           resetUI();
       }

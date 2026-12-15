@@ -90,7 +90,7 @@ const spawnCenterPopIcon = (dataUri: string): void => {
   overlay.appendChild(img);
   document.body.appendChild(overlay);
 
-  const DURATION_MS = 1050;
+  const DURATION_MS = 850;
   let elapsed = 0;
   let lastTs = 0;
   let rafId = 0;

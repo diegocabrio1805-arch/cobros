@@ -722,15 +722,17 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
           printText(finalReceipt).catch(() => { });
         }).catch(() => { });
 
-        // WhatsApp
+        // WhatsApp (espera 900ms para que primero se vea completa la animación del símbolo $)
         if (client) {
           const targetPhone = normalizePhone(client.phone || '', state.settings.country);
           const wpUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent("registro")}`;
-          if (Capacitor.isNativePlatform()) {
-            window.open(wpUrl, '_system');
-          } else {
-            window.open(wpUrl, '_blank');
-          }
+          window.setTimeout(() => {
+            if (Capacitor.isNativePlatform()) {
+              window.open(wpUrl, '_system');
+            } else {
+              window.open(wpUrl, '_blank');
+            }
+          }, 900);
         }
       } else if (type === CollectionLogType.NO_PAGO) {
         const client = state.clients.find(c => c.id === loan.clientId);
