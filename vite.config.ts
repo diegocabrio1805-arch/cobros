@@ -56,7 +56,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MiB
-          globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+          globPatterns: ['**/*.{js,css,ico,png,gif,svg,woff2}'],
           globIgnores: ['**/*-legacy-*.js', '**/polyfills-legacy-*.js', '**/feature_graphic.png', '**/app_icon.png'],
           // index.html NO está en precaché → desactivar el fallback para evitar
           // el error "non-precached-url: index.html" de Workbox.

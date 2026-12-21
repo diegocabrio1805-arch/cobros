@@ -10,7 +10,7 @@ import PenaltyModal from './PenaltyModal';
 import { Geolocation } from '@capacitor/geolocation';
 import PullToRefresh from './PullToRefresh';
 import { getFastLocation } from '../utils/gpsHelper';
-import { spawnMoneyConfirmAnim } from '../utils/moneyConfirmAnim';
+import { spawnMoneyConfirmAnim, spawnNoPayConfirmAnim } from '../utils/moneyConfirmAnim';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 // Helper optimizado: abre WhatsApp sin delay ni bloqueo de popup
@@ -614,8 +614,14 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
           msg = `Hola ${client.name}, te informamos que hoy no se registró tu pago. Tu saldo pendiente es de ${formatCurrency(remainingBalance, state.settings)} y cuentas con ${daysOverdue} días de atraso. Por favor, ponte al día para evitar inconvenientes gracias`;
         }
         
-        // WhatsApp optimizado: App.openUrl en nativo (sin delay, sin bloqueo de popup)
-        openWhatsApp(client.phone, msg, state.settings.country);
+        // Mostrar GIF animado de No Pago por 2 segundos antes de abrir WhatsApp
+        spawnNoPayConfirmAnim();
+        const noPayPhone = client.phone;
+        const noPayMsg = msg;
+        const noPayCountry = state.settings.country;
+        setTimeout(() => {
+          openWhatsApp(noPayPhone, noPayMsg, noPayCountry);
+        }, 2050);
         resetUI();
       }
     } catch (e) {

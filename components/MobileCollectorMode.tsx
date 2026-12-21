@@ -457,13 +457,13 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                  message = `Hola ${client.name}, te informamos que hoy no se registró tu pago. Tu saldo pendiente es de ${formatCurrency(remainingBalance, state.settings)} y cuentas con ${daysOverdue} días de atraso. Por favor, ponte al día para evitar inconvenientes gracias`;
              }
 
-             // FIX: Usar '_system' en Capacitor para NO cerrar la app (espera 900ms para mostrar animación No Pago)
+             // FIX: Usar '_system' en Capacitor para NO cerrar la app (espera 2050ms para mostrar GIF de No Pago de 2s)
              const noPayPhone = client.phone;
              const noPayMsg = message;
              const noPayCountry = state.settings.country;
              window.setTimeout(() => {
                openWhatsApp(noPayPhone, noPayMsg, noPayCountry);
-             }, 900);
+             }, 2050);
           }
           resetUI();
       }
