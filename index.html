@@ -11,6 +11,8 @@
   <link rel="icon" type="image/png" href="/favicon.png">
 
   <script>
+    // Limpiar caché opaca vieja de Font Awesome (antes de SRI) para evitar bloqueo CORS/SRI en celulares
+    if ('caches' in window) { caches.delete('font-awesome-cache').catch(function(){}); }
     // PERF ANDROID (Honor/Huawei/Mali GPU): marca el <html> para desactivar efectos pesados (blur) vía CSS.
     if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add('is-android');
 

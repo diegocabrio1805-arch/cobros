@@ -81,17 +81,17 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              // Fase A3: Cachear Font Awesome CSS + fuentes woff2 para que los iconos funcionen 100% offline
+              // Fase A3: Cachear Font Awesome CSS + fuentes woff2 (v2 sin respuestas opacas status:0 para compatibilidad con SRI)
               urlPattern: /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'font-awesome-cache',
+                cacheName: 'font-awesome-cache-v2',
                 expiration: {
                   maxEntries: 20,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
               },
             },
