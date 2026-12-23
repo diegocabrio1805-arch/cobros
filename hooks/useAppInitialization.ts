@@ -10,14 +10,8 @@ export const SYSTEM_ADMIN_ID = 'b3716a78-fb4f-4918-8c0b-92004e3d63ec';
 export const useAppInitialization = () => {
   const [isInitializing, setIsInitializing] = useState(true);
   
-  const initialAdmin: User = { 
-    id: SYSTEM_ADMIN_ID, 
-    name: 'Administrador', 
-    role: Role.ADMIN, 
-    username: 'DDIEGO2025', 
-    password: 'Cobros2025' 
-  };
-
+  // Seguridad H-04: no almacenar credenciales ni contraseñas en texto plano en el código fuente.
+  // La autenticación se realiza exclusivamente vía Supabase Auth (supabase.auth.signInWithPassword).
   const defaultInitialState: AppState = {
     clients: [],
     loans: [],
@@ -26,7 +20,7 @@ export const useAppInitialization = () => {
     isolatedExpenses: [],
     collectionLogs: [],
     simulatedOrders: [],
-    users: [initialAdmin],
+    users: [],
     currentUser: null,
     commissionPercentage: 10,
     commissionBrackets: [],
@@ -185,7 +179,7 @@ export const useAppInitialization = () => {
         }
 
         // 3. PARSEAR METADATOS LIVIANOS (usuarios, sesión, settings)
-        const users = (Array.isArray(rawData?.users) ? rawData.users : [initialAdmin]).map((u: any) => ({
+        const users = (Array.isArray(rawData?.users) ? rawData.users : []).map((u: any) => ({
           ...u,
           role: u.role as Role,
         }));

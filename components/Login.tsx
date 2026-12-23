@@ -134,17 +134,7 @@ const Login: React.FC<LoginProps> = ({ onLogin, users, onGenerateManager, onSync
         });
 
         if (authError || !authData.user) {
-          try {
-            // Verificar si el usuario realmente no existe en la base de datos
-            const { data: exists } = await supabase.rpc('check_user_exists', { p_username: cleanUsername.toLowerCase() });
-            if (exists === false) {
-              setError("USUARIO NO EXISTENTE");
-              return;
-            }
-          } catch (e) {
-            // Si el RPC falla por red o permisos, ignorar y caer al error normal
-          }
-
+          // Seguridad H-06: no consultar check_user_exists sin autenticación (evita enumeración de usuarios).
           handleFailedLogin();
           return;
         }

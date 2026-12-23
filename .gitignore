@@ -78,3 +78,18 @@ recheck_mapping.js
 sync_check*.js
 CAMBIAR_CLIENTE.*
 OLD_BACKUP/
+
+# Datos reales, dumps y backups SQL
+DATA_*.sql
+CHUNK_*.sql
+LOANS_*.sql
+TOTAL_*.sql
+RESTO_*.sql
+*.dump.sql
+*.bak
+App.tsx.*
+
+# Scripts temporales con posibles claves
+scratch/
+android/test_dns_*.js
+scripts/auto_restore_balances.js

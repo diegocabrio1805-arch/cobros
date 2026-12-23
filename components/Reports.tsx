@@ -582,24 +582,68 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                   popupAnchor: [0, -30]
                });
 
+               const popupContainer = document.createElement('div');
+               popupContainer.style.cssText = 'min-width: 170px; text-align: center;';
+
+               if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                  const coordsText = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+                  const copyEl = document.createElement('p');
+                  copyEl.title = ((t as any).reports.map?.popups?.copyHint || 'Clic para copiar al portapapeles');
+                  copyEl.style.cssText = 'cursor:pointer; margin:0 auto 6px auto; font-size:9px; font-family:monospace; color:#475569; font-weight:bold; letter-spacing:-0.2px; background:#f1f5f9; padding:4px 8px; border-radius:6px; display:inline-block; border:1px solid #e2e8f0; transition:all 0.2s;';
+                  copyEl.textContent = `🛰️ ${coordsText}`;
+                  copyEl.addEventListener('click', () => {
+                     navigator.clipboard.writeText(coordsText).then(() => {
+                        copyEl.textContent = ((t as any).reports.map?.popups?.copied || '✅ COPIADO');
+                        copyEl.style.backgroundColor = '#dcfce7';
+                        copyEl.style.color = '#166534';
+                        window.setTimeout(() => {
+                           copyEl.textContent = `🛰️ ${coordsText}`;
+                           copyEl.style.backgroundColor = '#f1f5f9';
+                           copyEl.style.color = '#475569';
+                        }, 1500);
+                     }).catch(() => {});
+                  });
+                  popupContainer.appendChild(copyEl);
+               }
+
+               const nameEl = document.createElement('h4');
+               nameEl.style.cssText = 'margin:0; font-weight:900; color:#1e293b; font-size:12px;';
+               nameEl.textContent = client?.name || '';
+               popupContainer.appendChild(nameEl);
+
+               const typeEl = document.createElement('p');
+               typeEl.style.cssText = `margin:4px 0; font-size:14px; font-weight:bold; color:${bgColor}`;
+               typeEl.textContent = isRenewal ? ((t as any).reports.map?.popups?.liquidation || 'LIQUIDACIÓN') : (log.type === CollectionLogType.PAYMENT ? ((t as any).reports.map?.popups?.payment || 'PAGO') : ((t as any).reports.map?.popups?.noPayment || 'NO PAGO'));
+               popupContainer.appendChild(typeEl);
+
+               const timeEl = document.createElement('p');
+               timeEl.style.cssText = 'margin:0; font-size:10px; color:#64748b;';
+               timeEl.textContent = timeStr;
+               popupContainer.appendChild(timeEl);
+
+               if (log.type === CollectionLogType.NO_PAGO && log.notes) {
+                  const notesEl = document.createElement('p');
+                  notesEl.style.cssText = 'margin:4px 0 0 0; font-size:10px; font-weight:bold; color:#f43f5e; background-color:#fff1f2; padding:3px; border-radius:4px; font-style:italic;';
+                  notesEl.textContent = `OBS: ${log.notes}`;
+                  popupContainer.appendChild(notesEl);
+               }
+
+               if (log.amount) {
+                  const amtEl = document.createElement('p');
+                  amtEl.style.cssText = 'margin-top:4px; font-weight:900; font-family:monospace;';
+                  amtEl.textContent = formatCurrency(log.amount, activeSettings);
+                  popupContainer.appendChild(amtEl);
+               }
+
+               if (distanceNote) {
+                  const distEl = document.createElement('p');
+                  distEl.style.cssText = `margin-top:6px; font-size:9px; font-weight:bold; color:${bgColor}; border-top:1px solid #e2e8f0; padding-top:5px; line-height:1.6; text-align:center;`;
+                  distEl.textContent = String(distanceNote).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                  popupContainer.appendChild(distEl);
+               }
+
                const marker = L.marker([lat, lng], { icon: googleIcon })
-                  .bindPopup(`
-                    <div style="min-width: 170px; text-align: center;">
-                        <p 
-                            onclick="var el = this; navigator.clipboard.writeText('${lat.toFixed(6)}, ${lng.toFixed(6)}').then(function(){ el.innerHTML = '${((t as any).reports.map?.popups?.copied || '✅ COPIADO')}'; el.style.backgroundColor = '#dcfce7'; el.style.color = '#166534'; setTimeout(function(){ el.innerHTML = '🛰️ ${lat.toFixed(6)}, ${lng.toFixed(6)}'; el.style.backgroundColor = '#f1f5f9'; el.style.color = '#475569'; }, 1500); })"
-                            title="${((t as any).reports.map?.popups?.copyHint || 'Clic para copiar al portapapeles')}"
-                            style="cursor:pointer; margin:0 auto 6px auto; font-size:9px; font-family:monospace; color:#475569; font-weight:black; letter-spacing:-0.2px; background:#f1f5f9; padding:4px 8px; border-radius:6px; display:inline-block; border:1px solid #e2e8f0; transition:all 0.2s;"
-                        >
-                            🛰️ ${lat.toFixed(6)}, ${lng.toFixed(6)}
-                        </p>
-                        <h4 style="margin:0; font-weight:900; color:#1e293b; font-size:12px;">${client?.name}</h4>
-                        <p style="margin:4px 0; font-size:14px; font-weight:bold; color:${bgColor}">${isRenewal ? ((t as any).reports.map?.popups?.liquidation || 'LIQUIDACIÓN') : (log.type === CollectionLogType.PAYMENT ? ((t as any).reports.map?.popups?.payment || 'PAGO') : ((t as any).reports.map?.popups?.noPayment || 'NO PAGO'))}</p>
-                        <p style="margin:0; font-size:10px; color:#64748b;">${timeStr}</p>
-                        ${log.type === CollectionLogType.NO_PAGO && log.notes ? `<p style="margin:4px 0 0 0; font-size:10px; font-weight:bold; color:#f43f5e; background-color:#fff1f2; padding:3px; border-radius:4px; font-style:italic;">OBS: ${log.notes}</p>` : ''}
-                        ${log.amount ? `<p style="margin-top:4px; font-weight:900; font-family:monospace;">${formatCurrency(log.amount, activeSettings)}</p>` : ''}
-                        ${distanceNote ? `<p style="margin-top:6px; font-size:9px; font-weight:bold; color:${bgColor}; border-top:1px solid #e2e8f0; padding-top:5px; line-height:1.6; text-align:center;">${distanceNote}</p>` : ''}
-                    </div>
-                  `)
+                  .bindPopup(popupContainer)
                   .addTo(layerGroup.current);
                markerRefs.current.set(log.id, marker);
             }
