@@ -8,7 +8,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     // IMPORTANTE: Este número DEBE coincidir con versionCode en build.gradle
     // Si no coincide, borrará la WebView en CADA arranque → CRASH en gama baja
-    private static final int CURRENT_VERSION_CODE = 69800;
+    private static final int CURRENT_VERSION_CODE = 69900;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
