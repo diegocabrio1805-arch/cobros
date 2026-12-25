@@ -272,11 +272,11 @@ const App: React.FC = () => {
         </div>
 
         {/* MOBILE HEADER */}
-        <header className="md:hidden bg-[#384656] border-b border-white/10 pt-6 pb-1.5 pr-3 pl-0 h-[132px] sticky top-0 z-[999] shadow-md flex items-center justify-between gap-2">
+        <header className="md:hidden bg-[#11141d] border-b border-white/10 pt-6 pb-1.5 pr-3 pl-0 h-[132px] sticky top-0 z-[999] shadow-md flex items-center justify-between gap-2">
           <div className="h-full flex items-center min-w-0" onClick={() => isMobileMenuOpen && setIsMobileMenuOpen(false)}>
-            <div className="h-full overflow-hidden bg-[#384656] shrink-0">
+            <div className="h-full overflow-hidden bg-[#11141d] shrink-0">
               <img
-                src={`${import.meta.env.BASE_URL}icons/logo-navidad.jpg`}
+                src={`${import.meta.env.BASE_URL}icons/logo-anio-nuevo.jpg`}
                 alt="ANEXO COBRO - Sistema de Cobranza"
                 className="h-full w-auto object-cover block"
               />

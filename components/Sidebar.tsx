@@ -106,9 +106,9 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, us
   return (
     <div className="w-72 bg-[linear-gradient(180deg,#2d343e_0%,#3c4552_35%,#252b34_75%,#1c2128_100%)] h-screen sticky top-0 hidden md:flex flex-col text-slate-100 border-r border-white/15 shadow-2xl z-[100]">
       <div className="p-5 border-b border-white/15 space-y-4">
-        <div className="w-full rounded-xl overflow-hidden shadow-lg border border-white/20 bg-[#384656] select-none">
+        <div className="w-full rounded-xl overflow-hidden shadow-lg border border-white/20 bg-[#11141d] select-none">
           <img
-            src={`${import.meta.env.BASE_URL}icons/logo-navidad.jpg`}
+            src={`${import.meta.env.BASE_URL}icons/logo-anio-nuevo.jpg`}
             alt="ANEXO COBRO - Sistema de Cobranza"
             className="w-full h-auto block object-cover"
             loading="eager"
