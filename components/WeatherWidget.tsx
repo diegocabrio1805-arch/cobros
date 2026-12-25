@@ -32,7 +32,7 @@ const WEATHER_CODE_MAP: Record<number, { icon: string, label: string }> = {
   99: { icon: 'fa-cloud-bolt', label: 'Tormenta eléctrica fuerte' },
 };
 
-const WEATHER_CACHE_KEY = 'cached_weather_data_v1';
+const WEATHER_CACHE_KEY = 'cached_weather_data_v2';
 const WEATHER_COORDS_KEY = 'cached_weather_coords_v1';
 const WEATHER_TTL_MS = 15 * 60 * 1000; // 15 minutos
 
@@ -93,7 +93,7 @@ const WeatherWidget: React.FC = () => {
     const timeoutId = setTimeout(() => controller.abort(), 5000);
     try {
       const weatherRes = await fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,precipitation_probability,weather_code&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`,
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,precipitation_probability,weather_code&hourly=temperature_2m,weather_code,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max&timezone=auto`,
         { signal: controller.signal }
       );
       const wData = await weatherRes.json();
@@ -320,6 +320,30 @@ const WeatherWidget: React.FC = () => {
      if (startIndex < 0) startIndex = 0;
   }
 
+  const feelsLike =
+    current.apparent_temperature !== undefined && current.apparent_temperature !== null
+      ? Math.round(current.apparent_temperature)
+      : null;
+
+  const rawUv =
+    hourly?.uv_index && hourly.uv_index[startIndex] !== undefined && hourly.uv_index[startIndex] !== null
+      ? Number(hourly.uv_index[startIndex])
+      : daily?.uv_index_max && daily.uv_index_max[0] !== undefined && daily.uv_index_max[0] !== null
+        ? Number(daily.uv_index_max[0])
+        : null;
+
+  const currentUv = rawUv !== null && Number.isFinite(rawUv) ? Math.round(rawUv) : null;
+
+  const getUvInfo = (uv: number | null) => {
+    if (uv === null) return { label: '--', color: 'text-slate-300', bg: 'bg-black/25 border-white/15' };
+    if (uv <= 2) return { label: 'Bajo', color: 'text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-400/30' };
+    if (uv <= 5) return { label: 'Moderado', color: 'text-yellow-300', bg: 'bg-yellow-500/15 border-yellow-400/30' };
+    if (uv <= 7) return { label: 'Alto', color: 'text-orange-400', bg: 'bg-orange-500/15 border-orange-400/30' };
+    if (uv <= 10) return { label: 'Muy alto', color: 'text-rose-400', bg: 'bg-rose-500/15 border-rose-400/30' };
+    return { label: 'Extremo', color: 'text-fuchsia-400', bg: 'bg-fuchsia-500/15 border-fuchsia-400/30' };
+  };
+  const uvInfo = getUvInfo(currentUv);
+
   const handleResetLocation = () => {
     localStorage.removeItem('manual_weather_location');
     setWeatherData(null);
@@ -341,7 +365,7 @@ const WeatherWidget: React.FC = () => {
         <div className="absolute inset-0 bg-black/50 group-hover:bg-black/40 transition-colors pointer-events-none z-0"></div>
       
       {/* TODAY WEATHER */}
-      <div className="w-full sm:w-[230px] shrink-0 pb-2.5 sm:pb-0 border-b sm:border-b-0 sm:border-r border-white/20 sm:pr-4 flex flex-col justify-center relative z-10 text-shadow-sm">
+      <div className="w-full sm:w-[250px] shrink-0 pb-2.5 sm:pb-0 border-b sm:border-b-0 sm:border-r border-white/20 sm:pr-4 flex flex-col justify-center relative z-10 text-shadow-sm">
         <div className="flex items-center justify-between mb-1.5 gap-2">
           <div 
             className="flex items-center gap-1.5 text-slate-300 cursor-pointer hover:text-white transition-colors group/loc min-w-0"
@@ -367,17 +391,68 @@ const WeatherWidget: React.FC = () => {
             </button>
           </div>
         </div>
-        <div className="flex items-center justify-center gap-4 py-0.5">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-md bg-white/10 flex items-center justify-center text-white text-2xl sm:text-3xl shadow-inner shrink-0">
-            <i className={`fa-solid ${currentIcon}`}></i>
+        <div className="flex items-center justify-between sm:justify-center gap-2 sm:gap-4 py-0.5">
+          {/* Sensación Térmica (izquierda en móvil) */}
+          <div
+            className="sm:hidden flex flex-col items-center justify-center bg-black/30 border border-amber-400/25 rounded-md px-2 py-1.5 min-w-[76px] shrink-0"
+            title="Sensación térmica actual"
+          >
+            <span className="text-[8px] font-black uppercase tracking-wider text-amber-300 leading-none flex items-center gap-1">
+              <i className="fa-solid fa-temperature-half text-[9px]"></i>
+              Sensación
+            </span>
+            <span className="text-lg font-black text-white font-mono leading-tight mt-0.5 drop-shadow">
+              {feelsLike !== null ? `${feelsLike}°` : '--'}
+            </span>
+            <span className="text-[7.5px] font-bold uppercase tracking-wider text-slate-300 leading-none">
+              Térmica
+            </span>
           </div>
-          <div className="flex flex-col items-center justify-center">
-            <div className="text-4xl sm:text-5xl font-black text-white font-mono leading-none tracking-tighter drop-shadow-md">
-              {Math.round(current.temperature_2m)}°
+
+          {/* Bloque central de temperatura */}
+          <div className="flex items-center justify-center gap-2.5 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-md bg-white/10 flex items-center justify-center text-white text-2xl sm:text-3xl shadow-inner shrink-0">
+              <i className={`fa-solid ${currentIcon}`}></i>
             </div>
-            <div className="text-[11px] font-bold text-slate-200 uppercase tracking-widest leading-tight mt-1 text-center">
-              {weatherStatus.label}
+            <div className="flex flex-col items-center justify-center">
+              <div className="text-4xl sm:text-5xl font-black text-white font-mono leading-none tracking-tighter drop-shadow-md">
+                {Math.round(current.temperature_2m)}°
+              </div>
+              <div className="text-[10px] sm:text-[11px] font-bold text-slate-200 uppercase tracking-widest leading-tight mt-1 text-center">
+                {weatherStatus.label}
+              </div>
             </div>
+          </div>
+
+          {/* Rayos UV (derecha en móvil) */}
+          <div
+            className={`sm:hidden flex flex-col items-center justify-center border rounded-md px-2 py-1.5 min-w-[76px] shrink-0 ${uvInfo.bg}`}
+            title="Índice de rayos UV actual"
+          >
+            <span className={`text-[8px] font-black uppercase tracking-wider leading-none flex items-center gap-1 ${uvInfo.color}`}>
+              <i className="fa-solid fa-sun text-[9px]"></i>
+              Rayos UV
+            </span>
+            <span className="text-lg font-black text-white font-mono leading-tight mt-0.5 drop-shadow">
+              {currentUv !== null ? currentUv : '--'}
+            </span>
+            <span className={`text-[7.5px] font-black uppercase tracking-wider leading-none ${uvInfo.color}`}>
+              {uvInfo.label}
+            </span>
+          </div>
+        </div>
+
+        {/* Sensación Térmica y Rayos UV (vista escritorio / PC) */}
+        <div className="hidden sm:flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-white/15">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-200" title="Sensación térmica actual">
+            <i className="fa-solid fa-temperature-half text-amber-300 text-[11px]"></i>
+            <span className="uppercase tracking-wider text-slate-300">ST</span>
+            <span className="font-mono font-black text-white">{feelsLike !== null ? `${feelsLike}°` : '--'}</span>
+          </div>
+          <div className={`flex items-center gap-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded border ${uvInfo.bg}`} title="Índice de rayos UV actual">
+            <i className={`fa-solid fa-sun text-[10px] ${uvInfo.color}`}></i>
+            <span className="font-mono font-black text-white">UV {currentUv !== null ? currentUv : '--'}</span>
+            <span className={`text-[9px] font-black uppercase tracking-wider ${uvInfo.color}`}>{uvInfo.label}</span>
           </div>
         </div>
       </div>
