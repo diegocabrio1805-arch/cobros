@@ -550,9 +550,9 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                }
 
                // Para NO PAGO sin ubicación del cliente
-               if (isNoPayment && !hasHomeLoc && !hasBizLoc) {
-                  const assignBtn = updateClient && client ? `<br><button onclick="window.__assignMapLocation('${client.id}', ${lat}, ${lng})" style="margin-top:6px; cursor:pointer; font-size:10px; font-weight:bold; color:white; background-color:#ea580c; border:none; padding:6px 10px; border-radius:6px; width:100%; box-shadow:0 2px 4px rgba(0,0,0,0.2);">📍 Asignar al cliente</button>` : '';
-                  distanceNote = `⚠️ <span style="color:#ef4444">${((t as any).reports.map?.popups?.noClientLoc || 'Sin ubicación del cliente')}</span>${assignBtn}`;
+               const isNoPaymentWithoutClientLoc = isNoPayment && !hasHomeLoc && !hasBizLoc;
+               if (isNoPaymentWithoutClientLoc) {
+                  distanceNote = `⚠️ ${((t as any).reports.map?.popups?.noClientLoc || 'Sin ubicación del cliente')}`;
                } else {
                   distanceNote = `📍 ${homePart} / ${bizPart}`;
                }
@@ -636,9 +636,23 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                }
 
                if (distanceNote) {
-                  const distEl = document.createElement('p');
-                  distEl.style.cssText = `margin-top:6px; font-size:9px; font-weight:bold; color:${bgColor}; border-top:1px solid #e2e8f0; padding-top:5px; line-height:1.6; text-align:center;`;
-                  distEl.textContent = String(distanceNote).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                  const distEl = document.createElement('div');
+                  distEl.style.cssText = `margin-top:6px; font-size:9px; font-weight:bold; color:${isNoPaymentWithoutClientLoc ? '#ef4444' : bgColor}; border-top:1px solid #e2e8f0; padding-top:5px; line-height:1.6; text-align:center;`;
+                  const distTextEl = document.createElement('span');
+                  distTextEl.textContent = distanceNote;
+                  distEl.appendChild(distTextEl);
+
+                  if (isNoPaymentWithoutClientLoc && updateClient && client && Number.isFinite(lat) && Number.isFinite(lng)) {
+                     const assignBtnEl = document.createElement('button');
+                     assignBtnEl.type = 'button';
+                     assignBtnEl.textContent = '📍 Asignar al cliente';
+                     assignBtnEl.style.cssText = 'display:block; margin-top:6px; cursor:pointer; font-size:10px; font-weight:bold; color:white; background-color:#ea580c; border:none; padding:6px 10px; border-radius:6px; width:100%; box-shadow:0 2px 4px rgba(0,0,0,0.2);';
+                     assignBtnEl.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        (window as any).__assignMapLocation?.(client.id, lat, lng);
+                     });
+                     distEl.appendChild(assignBtnEl);
+                  }
                   popupContainer.appendChild(distEl);
                }
 
