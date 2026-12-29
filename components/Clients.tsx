@@ -4833,14 +4833,39 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                                 )}
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 pt-2">
-                              <div
-                                onClick={() => setEditClientFormData(prev => prev ? { ...prev, allowCollectorLocationUpdate: !prev.allowCollectorLocationUpdate } : null)}
-                                className={`w-10 h-6 rounded-full cursor-pointer transition-colors relative ${editClientFormData?.allowCollectorLocationUpdate ? 'bg-emerald-500' : 'bg-slate-700'}`}
+                            <div className="grid grid-cols-2 gap-3 pt-2">
+                              <button
+                                type="button"
+                                disabled={!editClientFormData?.location || (editClientFormData.location.lat === 0 && editClientFormData.location.lng === 0)}
+                                onClick={() => {
+                                  if (!window.confirm('¿Borrar las coordenadas GPS de CASA de este cliente?')) return;
+                                  setEditClientFormData(prev => prev ? { ...prev, location: null as any } : null);
+                                }}
+                                className={`w-full py-2.5 rounded-md font-black text-[8px] uppercase tracking-widest border flex items-center justify-center gap-1.5 transition-all ${
+                                  editClientFormData?.location && (editClientFormData.location.lat !== 0 || editClientFormData.location.lng !== 0)
+                                    ? 'bg-red-600/20 text-red-400 border-red-500/50 hover:bg-red-600 hover:text-white cursor-pointer'
+                                    : 'bg-slate-800/40 text-slate-600 border-slate-700/40 cursor-not-allowed'
+                                }`}
                               >
-                                <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${editClientFormData?.allowCollectorLocationUpdate ? 'left-5' : 'left-1'}`}></div>
-                              </div>
-                              <span className="text-[8px] font-black text-slate-500 uppercase">{state.settings.language === 'fr' ? 'AUTORISER LE COLLECTEUR À METTRE À JOUR LE GPS' : state.settings.language === 'pt' ? 'PERMITIR COBRADOR ATUALIZAR GPS' : 'Permitir a Cobrador actualizar GPS'}</span>
+                                <i className="fa-solid fa-trash-can"></i>
+                                <span>{state.settings.language === 'fr' ? 'EFFACER MAISON' : 'Borrar Casa'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!editClientFormData?.domicilioLocation || (editClientFormData.domicilioLocation.lat === 0 && editClientFormData.domicilioLocation.lng === 0)}
+                                onClick={() => {
+                                  if (!window.confirm('¿Borrar las coordenadas GPS de NEGOCIO de este cliente?')) return;
+                                  setEditClientFormData(prev => prev ? { ...prev, domicilioLocation: null as any } : null);
+                                }}
+                                className={`w-full py-2.5 rounded-md font-black text-[8px] uppercase tracking-widest border flex items-center justify-center gap-1.5 transition-all ${
+                                  editClientFormData?.domicilioLocation && (editClientFormData.domicilioLocation.lat !== 0 || editClientFormData.domicilioLocation.lng !== 0)
+                                    ? 'bg-red-600/20 text-red-400 border-red-500/50 hover:bg-red-600 hover:text-white cursor-pointer'
+                                    : 'bg-slate-800/40 text-slate-600 border-slate-700/40 cursor-not-allowed'
+                                }`}
+                              >
+                                <i className="fa-solid fa-trash-can"></i>
+                                <span>{state.settings.language === 'fr' ? 'EFFACER TRAVAIL' : 'Borrar Negocio'}</span>
+                              </button>
                             </div>
 
                             <div className="space-y-4">
