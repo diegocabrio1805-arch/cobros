@@ -3775,7 +3775,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         {/* MODAL REGISTRO CLIENTE NUEVO */}
         {
           showModal && (
-            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[150] p-2 overflow-hidden pt-4 md:pt-10">
+            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[1150] p-2 overflow-hidden pt-8 md:pt-10">
               <div className="bg-white rounded-md md:rounded-md shadow-2xl w-full max-w-4xl max-h-[98vh] flex flex-col animate-scaleIn border border-white/20">
                 <div className="p-4 md:p-5 bg-slate-900 text-white flex justify-between items-center shrink-0 border-b border-white/10 sticky top-0 z-20">
                   <div><h3 className="text-base md:text-lg font-black uppercase tracking-tighter">{((t as any).clients?.registrationForm || {}).title}</h3><p className="text-[7px] md:text-[8px] font-bold text-slate-400 uppercase tracking-widest">{((t as any).clients?.registrationForm || {}).subtitle}</p></div>
@@ -4968,7 +4968,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         {/* MODAL RENOVACIÓN / NUEVO CRÉDITO */}
         {
           showRenewModal && clientInLegajo && (
-            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[250] p-4 overflow-y-auto pt-6 pb-20">
+            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[1250] p-4 overflow-y-auto pt-8 pb-20">
               <div className="bg-white rounded-md shadow-2xl w-full max-w-2xl overflow-hidden animate-scaleIn border border-white/20">
                 <div className="p-6 bg-blue-600 text-white flex justify-between items-center sticky top-0 z-10">
                   <div className="flex items-center gap-3">
@@ -5128,7 +5128,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         {/* MODAL COBRO / LIQUIDACIÓN DENTRO DEL EXPEDIENTE */}
         {
           showDossierPaymentModal && (
-            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[200] p-2 overflow-y-auto pt-10 md:pt-20">
+            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[1200] p-2 overflow-y-auto pt-8 md:pt-20">
               <div className="bg-white rounded-md shadow-2xl w-full max-sm overflow-hidden animate-scaleIn border border-white/20">
                 <div className="p-5 md:p-6 bg-slate-900 text-white flex justify-between items-center sticky top-0 z-10">
                   <h3 className="text-base md:text-lg font-black uppercase tracking-tighter">{state.settings.language === 'fr' ? 'Enregistrer Gestion' : state.settings.language === 'pt' ? 'Registrar Gestão' : 'Registrar Gestión'}</h3>
@@ -5163,7 +5163,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         {/* MODAL EDICIÓN LOG PAGO */}
         {
           showEditLogModal && (
-            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[200] p-4 pt-10 md:pt-20">
+            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[1200] p-4 pt-8 md:pt-20">
               <div className="bg-white rounded-md shadow-2xl w-full max-w-sm overflow-hidden animate-scaleIn">
                 <div className="p-6 bg-blue-600 text-white flex justify-between items-center">
                   <h3 className="text-lg font-black uppercase">Corregir Pago</h3>
@@ -5184,7 +5184,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         {/* MODAL NOTA NO PAGO */}
         {
           showCustomNoPayModal && (
-            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[200] p-4 pt-10 md:pt-20">
+            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[1200] p-4 pt-8 md:pt-20">
               <div className="bg-white rounded-md shadow-2xl w-full max-md overflow-hidden animate-scaleIn">
                 <div className="p-6 bg-amber-500 text-white flex justify-between items-center">
                   <h3 className="text-lg font-black uppercase">{state.settings.language === 'fr' ? 'Message Personnalisé de Retard' : state.settings.language === 'pt' ? 'Mensagem Personalizada de Atraso' : 'Mensaje Personalizado Mora'}</h3>
@@ -5315,7 +5315,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         )}
         {
           receipt && (
-            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[210] p-4 overflow-y-auto pt-10 md:pt-20">
+            <div className="fixed inset-0 bg-slate-900/98 flex items-start justify-center z-[1210] p-4 overflow-y-auto pt-8 md:pt-20">
               <div className="bg-white rounded-md text-center max-w-sm w-full animate-scaleIn shadow-2xl overflow-hidden">
                 {/* Header de navegación en el ticket */}
                 <div className="flex justify-between items-center px-6 py-4 border-b border-slate-100 italic bg-white sticky top-0">
@@ -5803,7 +5803,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
 
         {/* MODAL DE TARJETA DIGITAL LISTA PARA ENVIAR (FOTO O PDF) */}
         {summaryCardModal && (
-          <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[130] flex items-center justify-center p-4 animate-fadeIn">
+          <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[1130] flex items-center justify-center p-4 animate-fadeIn">
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 flex flex-col max-h-[92vh]">
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
                 <span className="text-[11px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">

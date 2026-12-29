@@ -1952,7 +1952,7 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
 
       {/* MODAL REGLAS DE COMISIÓN (EDITABLE) */}
       {showBracketModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-10 md:pt-20 justify-center z-[300] p-4 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-8 md:pt-20 justify-center z-[1300] p-4 overflow-y-auto">
           <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden animate-scaleIn border border-white/20">
             <div className="p-6 bg-slate-900 text-white flex justify-between items-center">
               <h3 className="text-lg font-black uppercase tracking-tighter">Reglas de Pago x Mora</h3>
@@ -2012,14 +2012,14 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
 
       {/* MODAL HISTORIAL EXCEL / AUDITORÍA */}
       {showExcelModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-10 md:pt-20 justify-center z-[250] p-0 md:p-4 animate-fadeIn overflow-y-auto">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-8 md:pt-16 justify-center z-[1250] p-0 md:p-4 animate-fadeIn overflow-y-auto">
           <div className="bg-white w-full md:rounded-md shadow-2xl flex flex-col border border-white/20">
-            <div className="p-4 md:p-6 bg-slate-900 text-white flex flex-col gap-4 shrink-0">
-              <div className="flex justify-between items-center">
-                <div>
-                  <h3 className="text-lg font-black uppercase tracking-tighter">{(t as any).commissionBook?.auditModal?.title || 'Auditoría Histórica de Abonos'}</h3>
+            <div className="p-3 md:p-6 bg-slate-900 text-white flex flex-col gap-3 md:gap-4 shrink-0 sticky top-0 z-20">
+              <div className="flex justify-between items-center gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-sm md:text-lg font-black uppercase tracking-tighter truncate">{(t as any).commissionBook?.auditModal?.title || 'Auditoría Histórica de Abonos'}</h3>
                 </div>
-                <button onClick={() => setShowExcelModal(false)} className="w-10 h-10 bg-white/10 text-white rounded-md flex items-center justify-center"><i className="fa-solid fa-xmark"></i></button>
+                <button onClick={() => setShowExcelModal(false)} className="w-9 h-9 md:w-10 md:h-10 shrink-0 bg-red-600/80 hover:bg-red-600 text-white rounded-md flex items-center justify-center shadow-md"><i className="fa-solid fa-xmark text-base"></i></button>
               </div>
               <div className="flex flex-col lg:flex-row gap-3">
                 <div className="grid grid-cols-2 gap-2 bg-white/5 p-2 rounded-md">
@@ -2331,7 +2331,7 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
         });
 
         return (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-10 md:pt-20 justify-center z-[200] p-4 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-8 md:pt-20 justify-center z-[1200] p-4 overflow-y-auto">
           <div className="bg-white w-full max-w-5xl rounded-md shadow-2xl flex flex-col overflow-hidden animate-scaleIn">
             <div className="p-6 md:p-8 bg-slate-900 text-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <h3 className="text-xl font-black uppercase tracking-tighter">{(t as any).commissionBook?.comparison?.title || 'Comparativa de Desempeño'}</h3>
@@ -2405,7 +2405,7 @@ const CollectorCommission: React.FC<CollectorCommissionProps> = ({ state, setCom
       })()}
       {/* MODAL HISTORIAL 30 DIAS */}
       {showCollectorHistoryId && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-10 md:pt-20 justify-center z-[350] p-0 md:p-4 animate-fadeIn overflow-y-auto">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-start pt-8 md:pt-16 justify-center z-[1350] p-0 md:p-4 animate-fadeIn overflow-y-auto">
           <div className="bg-white w-full max-w-6xl md:rounded-md shadow-2xl flex flex-col border border-white/20">
             <div className="p-4 md:p-6 bg-slate-900 text-white flex justify-between items-center shrink-0">
               <div>

@@ -866,7 +866,7 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
 
         {/* Modal de Éxito de Cobro (Mismo componente visual que CollectionRoute) */}
         {receipt && (
-          <div className="fixed inset-0 bg-slate-950/98 flex items-center justify-center z-[160] p-4 overflow-y-auto">
+          <div className="fixed inset-0 bg-slate-950/98 flex items-center justify-center z-[1160] p-4 overflow-y-auto">
             <div className="bg-slate-900 border border-slate-800 rounded-[2rem] text-center max-w-sm w-full animate-scaleIn shadow-2xl overflow-hidden mt-10">
               <div className="p-6 md:p-8">
                 <div className="w-16 h-16 bg-emerald-900/30 text-emerald-400 rounded-2xl flex items-center justify-center mx-auto mb-6 text-3xl shadow-xl border border-emerald-900/50">

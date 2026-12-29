@@ -142,7 +142,7 @@ export const ExpenseSpreadsheetModal: React.FC<ExpenseSpreadsheetModalProps> = (
   }, [state.users, currentBranchId]);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-start justify-center z-[300] p-4 overflow-hidden pt-10 md:pt-10">
+    <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-start justify-center z-[1300] p-2 md:p-4 overflow-hidden pt-8 md:pt-10">
       <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-6xl h-[90vh] overflow-hidden flex flex-col border border-slate-200">
         <div className="p-4 md:p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-center bg-slate-50 gap-4">
           <div className="flex items-center gap-3">
