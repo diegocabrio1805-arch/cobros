@@ -54,6 +54,9 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
    const [mapData, setMapData] = useState<CollectionLog[]>([]);
    const lastMapUpdate = useRef<number>(0);
    const lastManualAction = useRef<number>(0);
+   const shouldFitBoundsRef = useRef<boolean>(true);
+   const clientsRef = useRef<Client[]>(state.clients);
+   clientsRef.current = state.clients;
    const markerRefs = useRef<Map<string, any>>(new Map()); // log.id → L.Marker
 
    // --- WINDOW GLOBAL PARA BOTÓN DE ASIGNAR UBICACIÓN ---
@@ -78,7 +81,9 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                updatedClient.location = { lat, lng };
             }
             updateClient(updatedClient);
+            clientsRef.current = clientsRef.current.map(c => c.id === updatedClient.id ? updatedClient : c);
             alert(`✅ Ubicación de ${forcedTarget} guardada exitosamente en el legajo del cliente.`);
+            shouldFitBoundsRef.current = false;
             setMapData(prev => [...prev]);
             return;
          }
@@ -97,7 +102,9 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                   updatedClient.location = { lat, lng };
                }
                updateClient(updatedClient);
+               clientsRef.current = clientsRef.current.map(c => c.id === updatedClient.id ? updatedClient : c);
                alert(`✅ Ubicación de ${optUpper === "C" ? "CASA" : "NEGOCIO"} guardada exitosamente en el legajo del cliente.`);
+               shouldFitBoundsRef.current = false;
                setMapData(prev => [...prev]); // Trigger redraw of map to remove button
             } else {
                alert("❌ Opción inválida. Debes escribir C o N.");
@@ -224,30 +231,28 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
 
    // --- LÓGICA DE ESTABILIZACIÓN DEL MAPA ---
    useEffect(() => {
-      // 1. Actualización INSTANTÁNEA ante cambios manuales de filtros
+      // 1. Actualización INSTANTÁNEA ante cambios manuales de filtros (aquí sí encuadra el mapa)
+      shouldFitBoundsRef.current = true;
       setMapData(routeData);
       const now = Date.now();
       lastMapUpdate.current = now;
       lastManualAction.current = now;
-      // console.log("[Reports] Filtro manual: Actualización instantánea");
-   }, [selectedCollector, selectedDate, endDate, selectedFilter]);
+   }, [selectedCollector, selectedDate, endDate, selectedFilter, noPaymentSubFilter]);
 
    useEffect(() => {
-      // 2. Actualización RETARDADA ante sincronización de fondo (30-50s)
+      // 2. Actualización RETARDADA ante sincronización de fondo cada 20s SIN resetear el zoom del usuario
       const now = Date.now();
 
-      // Si el último cambio fue manual hace menos de 5 segundos, ignoramos la sincronización de fondo
       if (now - lastManualAction.current < 5000) return;
 
       const elapsed = now - lastMapUpdate.current;
-      const THROTTLE_MS = 30000; // 30 segundos de pausa para mejor visualización (Ajustado por el usuario)
+      const THROTTLE_MS = 20000; // 20 segundos entre actualizaciones de fondo en el mapa
 
       if (elapsed >= THROTTLE_MS && !isLiveTracking) {
+         shouldFitBoundsRef.current = false;
          setMapData(routeData);
          lastMapUpdate.current = now;
-         // console.log("[Reports] Sincronización fondo: Actualización aplicada (45s)");
       }
-      // Si han pasado menos de 45s, ignoramos. El mapa se refrescará en la próxima sincronización que ocurra.
    }, [routeData, isLiveTracking]);
 
    // --- LIVE TRACKING SUSCRIPCIÓN ---
@@ -723,19 +728,21 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
 
          const validPoints = points.filter(p => Math.abs(p[0]) > 0.1 || Math.abs(p[1]) > 0.1);
 
-         if (validPoints.length > 0) {
-            const bounds = L.latLngBounds(validPoints);
-            // invalidateSize y fitBounds juntos para estabilidad
-            setTimeout(() => {
-               if (leafletMap.current) {
-                  leafletMap.current.invalidateSize();
-                  leafletMap.current.fitBounds(bounds, { padding: [50, 50], animate: false });
+         if (shouldFitBoundsRef.current) {
+            shouldFitBoundsRef.current = false;
+            if (validPoints.length > 0) {
+               const bounds = L.latLngBounds(validPoints);
+               setTimeout(() => {
+                  if (leafletMap.current) {
+                     leafletMap.current.invalidateSize();
+                     leafletMap.current.fitBounds(bounds, { padding: [50, 50], animate: false });
+                  }
+               }, 300);
+            } else if ((Array.isArray(clientsRef.current) ? clientsRef.current : []).length > 0) {
+               const clientWithLoc = (Array.isArray(clientsRef.current) ? clientsRef.current : []).find(c => c.location && (Math.abs(c.location.lat) > 0.1));
+               if (clientWithLoc && leafletMap.current) {
+                  leafletMap.current.setView([clientWithLoc.location.lat, clientWithLoc.location.lng], 14);
                }
-            }, 300);
-         } else if ((Array.isArray(state.clients) ? state.clients : []).length > 0) {
-            const clientWithLoc = (Array.isArray(state.clients) ? state.clients : []).find(c => c.location && (Math.abs(c.location.lat) > 0.1));
-            if (clientWithLoc && leafletMap.current) {
-               leafletMap.current.setView([clientWithLoc.location.lat, clientWithLoc.location.lng], 14);
             }
          }
 
@@ -751,7 +758,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
       } catch (e) {
          console.error('Error drawing map markers', e);
       }
-   }, [mapData, selectedFilter, t, isLiveTracking, noPaymentSubFilter, activeSettings, updateClient, leafletReady, state.clients]);
+   }, [mapData, selectedFilter, t, isLiveTracking, noPaymentSubFilter, activeSettings, updateClient, leafletReady]);
    // --- NEW PDF EXPORT FUNCTION ---
    const handleExportPDF = (report: any, collectorId: string) => {
       if (!report) return;
