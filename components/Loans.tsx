@@ -1330,17 +1330,41 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                           </p>
                           
                           {/* SECCIÓN GPS ESTILO EXPEDIENTE */}
+                          {(() => {
+                            const hasHomeGps = !!(
+                              client?.domicilioLocation &&
+                              Number.isFinite(Number(client.domicilioLocation.lat)) &&
+                              Number.isFinite(Number(client.domicilioLocation.lng)) &&
+                              (Number(client.domicilioLocation.lat) !== 0 || Number(client.domicilioLocation.lng) !== 0)
+                            );
+                            const hasBizGps = !!(
+                              client?.location &&
+                              Number.isFinite(Number(client.location.lat)) &&
+                              Number.isFinite(Number(client.location.lng)) &&
+                              (Number(client.location.lat) !== 0 || Number(client.location.lng) !== 0)
+                            );
+                            return (
                           <div className="flex items-center gap-2 mt-1 py-1 flex-wrap">
                             <span className="text-[7px] font-black text-slate-500 uppercase tracking-tighter">{((t as any).loans?.card || {}).gpsMap}</span>
                             <button 
                               onClick={() => handleOpenMap(client?.domicilioLocation)}
-                              className="px-3 py-1 bg-slate-800 text-emerald-400 rounded-full text-[8px] font-black uppercase flex items-center gap-1 hover:bg-emerald-600 hover:text-white transition-all shadow-sm border border-slate-700"
+                              title={hasHomeGps ? 'Ver ubicación de Casa en Google Maps' : 'Ubicación de Casa sin registrar'}
+                              className={`px-3 py-1 rounded-full text-[8px] font-black uppercase flex items-center gap-1 transition-all shadow-sm border ${
+                                hasHomeGps
+                                  ? 'bg-slate-800 text-emerald-400 hover:bg-emerald-600 hover:text-white border-slate-700'
+                                  : 'bg-red-950/80 text-red-400 hover:bg-red-600 hover:text-white border-red-500/60'
+                              }`}
                             >
                               <i className="fa-solid fa-house-chimney"></i> {((t as any).loans?.card || {}).home}
                             </button>
                             <button 
                               onClick={() => handleOpenMap(client?.location)}
-                              className="px-3 py-1 bg-slate-800 text-blue-400 rounded-full text-[8px] font-black uppercase flex items-center gap-1 hover:bg-blue-600 hover:text-white transition-all shadow-sm border border-slate-700"
+                              title={hasBizGps ? 'Ver ubicación de Negocio en Google Maps' : 'Ubicación de Negocio sin registrar'}
+                              className={`px-3 py-1 rounded-full text-[8px] font-black uppercase flex items-center gap-1 transition-all shadow-sm border ${
+                                hasBizGps
+                                  ? 'bg-slate-800 text-blue-400 hover:bg-blue-600 hover:text-white border-slate-700'
+                                  : 'bg-red-950/80 text-red-400 hover:bg-red-600 hover:text-white border-red-500/60'
+                              }`}
                             >
                               <i className="fa-solid fa-briefcase"></i> {((t as any).loans?.card || {}).business}
                             </button>
@@ -1381,6 +1405,8 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                               }
                             })()}
                           </div>
+                            );
+                          })()}
                         </div>
                       </div>
 

@@ -719,8 +719,16 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                          </button>
                        </>
                      )}
-                     <a href={client.domicilioLocation?.lat ? `https://www.google.com/maps/search/?api=1&query=${client.domicilioLocation.lat},${client.domicilioLocation.lng}` : `https://www.google.com/maps/search/?api=1&query=${client.address}`} target="_blank" rel="noreferrer" className="bg-blue-900/30 text-blue-400 border border-blue-900/50 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1"><i className="fa-solid fa-house"></i> GPS {lang === 'fr' ? 'MAISON' : 'CASA'}</a>
-                     <a href={client.location?.lat ? `https://www.google.com/maps/search/?api=1&query=${client.location.lat},${client.location.lng}` : `https://www.google.com/maps/search/?api=1&query=${client.workCity || ''} ${client.workStreetMain || ''}`} target="_blank" rel="noreferrer" className="bg-indigo-900/30 text-indigo-400 border border-indigo-900/50 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1"><i className="fa-solid fa-briefcase"></i> GPS {lang === 'fr' ? 'TRAVAIL' : 'NEG.'}</a>
+                     {(() => {
+                       const hasHomeGps = !!(client.domicilioLocation && Number.isFinite(Number(client.domicilioLocation.lat)) && Number.isFinite(Number(client.domicilioLocation.lng)) && (Number(client.domicilioLocation.lat) !== 0 || Number(client.domicilioLocation.lng) !== 0));
+                       const hasBizGps = !!(client.location && Number.isFinite(Number(client.location.lat)) && Number.isFinite(Number(client.location.lng)) && (Number(client.location.lat) !== 0 || Number(client.location.lng) !== 0));
+                       return (
+                         <>
+                           <a href={hasHomeGps ? `https://www.google.com/maps/search/?api=1&query=${client.domicilioLocation!.lat},${client.domicilioLocation!.lng}` : `https://www.google.com/maps/search/?api=1&query=${client.address}`} target="_blank" rel="noreferrer" className={`py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1 border ${hasHomeGps ? 'bg-blue-900/30 text-blue-400 border-blue-900/50' : 'bg-red-950/70 text-red-400 border-red-500/60'}`}><i className="fa-solid fa-house"></i> GPS {lang === 'fr' ? 'MAISON' : 'CASA'}</a>
+                           <a href={hasBizGps ? `https://www.google.com/maps/search/?api=1&query=${client.location!.lat},${client.location!.lng}` : `https://www.google.com/maps/search/?api=1&query=${client.workCity || ''} ${client.workStreetMain || ''}`} target="_blank" rel="noreferrer" className={`py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1 border ${hasBizGps ? 'bg-indigo-900/30 text-indigo-400 border-indigo-900/50' : 'bg-red-950/70 text-red-400 border-red-500/60'}`}><i className="fa-solid fa-briefcase"></i> GPS {lang === 'fr' ? 'TRAVAIL' : 'NEG.'}</a>
+                         </>
+                       );
+                     })()}
                   </div>
                 </div>
 
