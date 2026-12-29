@@ -4128,36 +4128,36 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
         {/* LEGAJO / EXPEDIENTE DEL CLIENTE */}
         {
           showLegajo && clientInLegajo && (
-            <div className="fixed inset-0 bg-[#0f172a] flex items-start justify-center z-[120] p-2 overflow-hidden pt-2 md:pt-6">
+            <div className="fixed inset-0 bg-[#0f172a] flex items-start justify-center z-[1100] p-2 overflow-hidden pt-8 md:pt-6">
               <div className="bg-white rounded-md shadow-2xl w-full max-w-5xl h-full md:h-[95vh] flex flex-col overflow-hidden animate-scaleIn">
-                <div className="p-2 md:p-4 bg-[#0f172a] text-white shrink-0 flex flex-col md:flex-row md:justify-between md:items-center border-b border-white/10 sticky top-0 z-20 gap-3">
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="p-2.5 md:p-4 bg-[#0f172a] text-white shrink-0 flex flex-col md:flex-row md:justify-between md:items-center border-b border-white/10 sticky top-0 z-20 gap-2.5 md:gap-3">
+                  <div className="flex items-center gap-2.5 md:gap-3 flex-1 min-w-0">
                     <div className="w-10 h-10 md:w-12 md:h-12 rounded-md border-2 border-white/10 overflow-hidden bg-white/5 shadow-xl shrink-0">{clientInLegajo.profilePic && <img src={clientInLegajo.profilePic} className="w-full h-full object-cover" />}</div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <h3 className="text-sm md:text-lg font-black uppercase tracking-tighter leading-tight truncate">{clientInLegajo.name}</h3>
                       <p className="text-[7px] md:text-[8px] font-bold text-slate-300 uppercase tracking-widest flex items-center gap-1.5 mt-0.5 truncate"><i className="fa-solid fa-location-dot"></i> {clientInLegajo.address === 'A COMPLETAR' ? (state.settings.language === 'fr' ? 'À COMPLÉTER' : 'A COMPLETAR') : clientInLegajo.address}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <div className="flex items-center gap-1.5 md:gap-2 flex-wrap justify-end">
                     {(isAdminOrManager || clientInLegajo.allowCollectorLocationUpdate) && (
                       <button
                         onClick={isEditingClient ? () => setIsEditingClient(false) : handleStartEdit}
-                        className={`px-3 py-2 rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest shadow-lg active:scale-95 transition-all ${isEditingClient ? 'bg-slate-700 hover:bg-slate-600 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
+                        className={`px-2.5 md:px-3 py-1.5 md:py-2 rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest shadow-lg active:scale-95 transition-all ${isEditingClient ? 'bg-slate-700 hover:bg-slate-600 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
                       >
                         {isEditingClient ? (state.settings.language === 'fr' ? 'ANNULER' : 'CANCELAR') : (state.settings.language === 'fr' ? 'ÉDITER DONNÉES' : 'EDITAR DATOS')}
                       </button>
                     )}
                     {!isEditingClient && isAdminOrManager && (
                       <>
-                        <button onClick={() => setActiveTab?.('settings')} className="px-3 py-2 bg-blue-600 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
+                        <button onClick={() => setActiveTab?.('settings')} className="px-2.5 md:px-3 py-1.5 md:py-2 bg-blue-600 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
                           <i className="fa-solid fa-building text-xs"></i>
                           <span className="hidden sm:inline">{state.settings.language === 'fr' ? 'ÉDITER ENTREPRISE' : 'EDITAR EMPRESA'}</span>
-                          <span className="sm:hidden text-[7px]">{state.settings.language === 'fr' ? 'ENTREPRISE' : 'Empresa'}</span>
+                          <span className="sm:hidden text-[8px]">{state.settings.language === 'fr' ? 'ENTREPRISE' : 'Empresa'}</span>
                         </button>
-                        <button onClick={handleOpenCustomNoPay} className="px-3 py-2 bg-amber-500 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
+                        <button onClick={handleOpenCustomNoPay} className="px-2.5 md:px-3 py-1.5 md:py-2 bg-amber-500 text-white rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest flex items-center gap-1.5 shadow-lg active:scale-95 transition-all">
                           <i className="fa-solid fa-comment-slash text-xs"></i>
                           <span className="hidden sm:inline">{state.settings.language === 'fr' ? 'ÉDITER NON-PAIEMENT' : 'EDITAR NO PAGO'}</span>
-                          <span className="sm:hidden text-[7px]">{state.settings.language === 'fr' ? 'NON-PAIEMENT' : 'NO PAGO'}</span>
+                          <span className="sm:hidden text-[8px]">{state.settings.language === 'fr' ? 'NON-PAIEMENT' : 'NO PAGO'}</span>
                         </button>
                       </>
                     )}
