@@ -1643,25 +1643,25 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                       )}
                     </div>
 
-                    <div className="p-3 md:p-4 bg-slate-800 border-t border-slate-700 flex flex-wrap gap-2 md:gap-3">
-                      <div className="flex gap-2">
+                    <div className="p-3 md:p-4 bg-slate-800 border-t border-slate-700 flex flex-col gap-2">
+                      <div className={`grid gap-2 ${isAdminOrManager ? (lastPayLog ? 'grid-cols-5' : 'grid-cols-4') : 'grid-cols-3'}`}>
                         <button
                           onClick={() => handleReprintLastReceipt(loan.id)}
-                          className="w-10 md:w-12 h-10 md:h-12 rounded-md md:rounded-md bg-slate-700 text-slate-300 hover:bg-slate-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-slate-600"
+                          className="w-full h-10 md:h-11 rounded-md bg-slate-700 text-slate-300 hover:bg-slate-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-slate-600"
                           title={((t as any).loans?.card || {}).printLast || "Imprimir Último"}
                         >
                           <i className="fa-solid fa-print text-sm"></i>
                         </button>
                         <button
                           onClick={() => handleShareLastReceiptAsPhoto(loan.id)}
-                          className="w-10 md:w-12 h-10 md:h-12 rounded-md md:rounded-md bg-emerald-900/40 text-emerald-400 hover:bg-emerald-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-emerald-800"
+                          className="w-full h-10 md:h-11 rounded-md bg-emerald-900/40 text-emerald-400 hover:bg-emerald-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-emerald-800"
                           title={((t as any).loans?.card || {}).photoWhatsApp || "Foto WhatsApp"}
                         >
                           <i className="fa-solid fa-camera text-sm"></i>
                         </button>
                         <button
                           onClick={() => toggleHistory(loan.id)}
-                          className={`w-10 md:w-12 h-10 md:h-12 rounded-md md:rounded-md transition-all flex items-center justify-center shadow-sm active:scale-95 border ${expandedHistory[loan.id] ? 'bg-blue-600 text-white border-blue-500' : 'bg-blue-900/40 text-blue-400 hover:bg-blue-600 hover:text-white border-blue-800'}`}
+                          className={`w-full h-10 md:h-11 rounded-md transition-all flex items-center justify-center shadow-sm active:scale-95 border ${expandedHistory[loan.id] ? 'bg-blue-600 text-white border-blue-500' : 'bg-blue-900/40 text-blue-400 hover:bg-blue-600 hover:text-white border-blue-800'}`}
                           title={((t as any).loans?.card || {}).paymentHistory || "Historial de Pagos"}
                         >
                           <i className="fa-solid fa-history text-sm"></i>
@@ -1669,7 +1669,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                         {isAdminOrManager && lastPayLog && (
                           <button
                             onClick={() => deleteCollectionLog?.(lastPayLog.id)}
-                            className="w-10 md:w-12 h-10 md:h-12 rounded-md md:rounded-md bg-red-900/40 text-red-400 hover:bg-red-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-red-800"
+                            className="w-full h-10 md:h-11 rounded-md bg-red-900/40 text-red-400 hover:bg-red-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-red-800"
                             title={((t as any).loans?.card || {}).deleteLast || "Borrar Último"}
                           >
                             <i className="fa-solid fa-trash-can text-sm"></i>
@@ -1678,34 +1678,32 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                         {isAdminOrManager && (
                           <button
                             onClick={() => setPenaltyLoanId(loan.id)}
-                            className="w-10 md:w-12 h-10 md:h-12 rounded-md md:rounded-md bg-orange-900/40 text-orange-400 hover:bg-orange-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-orange-800"
+                            className="w-full h-10 md:h-11 rounded-md bg-orange-900/40 text-orange-400 hover:bg-orange-600 hover:text-white transition-all flex items-center justify-center shadow-sm active:scale-95 border border-orange-800"
                             title="Agregar Penalización"
                           >
                             <i className="fa-solid fa-triangle-exclamation text-sm"></i>
                           </button>
                         )}
                       </div>
-                      <div className="flex-1 flex gap-2">
-                        {balance > 0.01 && (
-                          <>
-                            <button
-                              onClick={() => {
-                                setNoPayLoanId(loan.id);
-                                setNoPayNotes('');
-                              }}
-                              className="flex-1 py-2.5 md:py-3 bg-slate-700 border border-slate-600 rounded-md md:rounded-md font-black text-[8px] md:text-[9px] text-red-400 uppercase tracking-widest hover:bg-red-900/20 transition-all active:scale-95"
-                            >
-                              {((t as any).loans?.card || {}).noPaymentBtn || 'No Pago'}
-                            </button>
-                            <button
-                              onClick={() => handleOpenPayment(loan)}
-                              className="flex-1 py-2.5 md:py-3 bg-emerald-600 text-white rounded-md md:rounded-md font-black text-[8px] md:text-[9px] uppercase tracking-widest shadow-lg shadow-emerald-900/20 hover:bg-emerald-500 transition-all active:scale-95"
-                            >
-                              {((t as any).loans?.card || {}).payBtn || 'Pagar'}
-                            </button>
-                          </>
-                        )}
-                      </div>
+                      {balance > 0.01 && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => {
+                              setNoPayLoanId(loan.id);
+                              setNoPayNotes('');
+                            }}
+                            className="w-full py-3 bg-slate-700 border border-slate-600 rounded-md font-black text-[10px] md:text-xs text-red-400 uppercase tracking-widest hover:bg-red-900/20 transition-all active:scale-95"
+                          >
+                            {((t as any).loans?.card || {}).noPaymentBtn || 'No Pago'}
+                          </button>
+                          <button
+                            onClick={() => handleOpenPayment(loan)}
+                            className="w-full py-3 bg-emerald-600 text-white rounded-md font-black text-[10px] md:text-xs uppercase tracking-widest shadow-lg shadow-emerald-900/20 hover:bg-emerald-500 transition-all active:scale-95"
+                          >
+                            {((t as any).loans?.card || {}).payBtn || 'Pagar'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
