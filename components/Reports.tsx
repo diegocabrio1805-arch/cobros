@@ -37,7 +37,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
    const [selectedCollector, setSelectedCollector] = useState<string>('all');
    const [selectedDate, setSelectedDate] = useState<string>(countryTodayStr);
    const [endDate, setEndDate] = useState<string>(countryTodayStr); // NEW
-   const [selectedFilter, setSelectedFilter] = useState<'all' | 'payment' | 'nopayment' | 'liquidation'>('all');
+   const [selectedFilter, setSelectedFilter] = useState<'all' | 'payment' | 'nopayment' | 'liquidation' | 'location_mark'>('all');
    const [noPaymentSubFilter, setNoPaymentSubFilter] = useState<'all' | 'in_range' | 'out_of_range' | 'no_location'>('all');
    const [stats, setStats] = useState({ totalStops: 0, devilStops: 0, totalDistance: 0 });
 
@@ -58,22 +58,43 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
 
    // --- WINDOW GLOBAL PARA BOTÓN DE ASIGNAR UBICACIÓN ---
    useEffect(() => {
-      (window as any).__assignMapLocation = (clientId: string, lat: number, lng: number) => {
+      (window as any).__assignMapLocation = (clientId: string, lat: number, lng: number, forcedTarget?: 'CASA' | 'NEGOCIO') => {
          const client = state.clients.find(c => c.id === clientId);
          if (!client || !updateClient) {
             alert('Error al localizar cliente o actualizar.');
             return;
          }
-         
-         const option = prompt(`¿Qué ubicación deseas actualizar para ${client.name.toUpperCase()}?\n\nEscribe "C" para CASA o "N" para NEGOCIO:`, "C");
+
+         // Si viene del botón rojo de CASA o NEGOCIO, asigna directamente solo ese campo sin pedir C/N
+         if (forcedTarget === 'CASA' || forcedTarget === 'NEGOCIO') {
+            const ok = window.confirm(
+               `¿Guardar esta ubicación GPS como ${forcedTarget} de ${client.name.toUpperCase()}?`
+            );
+            if (!ok) return;
+            const updatedClient = { ...client };
+            if (forcedTarget === 'CASA') {
+               updatedClient.domicilioLocation = { lat, lng };
+            } else {
+               updatedClient.location = { lat, lng };
+            }
+            updateClient(updatedClient);
+            alert(`✅ Ubicación de ${forcedTarget} guardada exitosamente en el legajo del cliente.`);
+            setMapData(prev => [...prev]);
+            return;
+         }
+
+         // Para NO PAGO sin ubicación (donde no se sabe si es casa o negocio), preguntar C o N
+         const option = prompt(`¿Qué ubicación deseas actualizar para ${client.name.toUpperCase()}?\n\nEscribe "C" para CASA o "N" para NEGOCIO:`, 'C');
          if (option) {
-            const optUpper = option.toUpperCase();
+            const optUpper = option.trim().toUpperCase();
             if (optUpper === "C" || optUpper === "N") {
                const updatedClient = { ...client };
                if (optUpper === "C") {
-                  updatedClient.location = { lat, lng };
-               } else {
+                  // CASA corresponde a domicilioLocation (botón verde CASA en Panel de Cobros)
                   updatedClient.domicilioLocation = { lat, lng };
+               } else {
+                  // NEGOCIO corresponde a location (botón azul NEGOCIO en Panel de Cobros)
+                  updatedClient.location = { lat, lng };
                }
                updateClient(updatedClient);
                alert(`✅ Ubicación de ${optUpper === "C" ? "CASA" : "NEGOCIO"} guardada exitosamente en el legajo del cliente.`);
@@ -193,6 +214,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
             if (selectedFilter === 'liquidation') return log.isRenewal;
             if (selectedFilter === 'payment') return log.type === CollectionLogType.PAYMENT && !log.isRenewal;
             if (selectedFilter === 'nopayment') return log.type === CollectionLogType.NO_PAGO;
+            if (selectedFilter === 'location_mark') return log.type === CollectionLogType.LOCATION_MARK;
             return true;
          });
       }
@@ -443,7 +465,14 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                // Enhanced Markers for Google Maps look
                const isPayment = log.type === CollectionLogType.PAYMENT;
                const isRenewal = log.isRenewal;
-               const isNoPayment = !isPayment && !isRenewal;
+               const isLocationMark = log.type === CollectionLogType.LOCATION_MARK;
+               const isNoPayment = log.type === CollectionLogType.NO_PAGO;
+               const markTarget: 'CASA' | 'NEGOCIO' = (log.notes || '').toUpperCase().includes('NEGOCIO') ? 'NEGOCIO' : 'CASA';
+               const isLocationMarkAssigned = isLocationMark && (
+                  markTarget === 'CASA'
+                     ? !!(client?.domicilioLocation && (Math.abs(client.domicilioLocation.lat) > 0.1 || Math.abs(client.domicilioLocation.lng) > 0.1))
+                     : !!(client?.location && (Math.abs(client.location.lat) > 0.1 || Math.abs(client.location.lng) > 0.1))
+               );
 
                const clientLat = client?.location?.lat;
                const clientLng = client?.location?.lng;
@@ -484,7 +513,17 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                let emoji = '😡';
                let distanceNote = '';
 
-               if (isRenewal) {
+               if (isLocationMark) {
+                  if (isLocationMarkAssigned) {
+                     bgColor = '#ffffff'; // Fondo blanco cuando ya quedó registrada
+                     borderColor = '#16a34a'; // Borde verde
+                     emoji = '<i class="fa-solid fa-thumbs-up" style="color:#16a34a; font-size:15px;"></i>';
+                  } else {
+                     bgColor = '#9333ea'; // Purple (Marca de ubicación pendiente)
+                     borderColor = '#581c87';
+                     emoji = '❓';
+                  }
+               } else if (isRenewal) {
                   bgColor = '#3b82f6'; // Blue (Liquidation)
                   borderColor = '#1e40af';
                   emoji = '😇';
@@ -549,18 +588,24 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                   }
                }
 
-               // Para NO PAGO sin ubicación del cliente
+               // Para NO PAGO sin ubicación del cliente o MARCA_UBICACION pendiente desde botón rojo
                const isNoPaymentWithoutClientLoc = isNoPayment && !hasHomeLoc && !hasBizLoc;
-               if (isNoPaymentWithoutClientLoc) {
+               const showAssignButton = (isLocationMark && !isLocationMarkAssigned) || isNoPaymentWithoutClientLoc;
+               if (isLocationMark) {
+                  distanceNote = isLocationMarkAssigned
+                     ? `✅ Ubicación de ${markTarget} registrada`
+                     : `❓ Ubicación marcada para ${markTarget}`;
+               } else if (isNoPaymentWithoutClientLoc) {
                   distanceNote = `⚠️ ${((t as any).reports.map?.popups?.noClientLoc || 'Sin ubicación del cliente')}`;
                } else {
                   distanceNote = `📍 ${homePart} / ${bizPart}`;
                }
 
+               const markerBorder = isLocationMarkAssigned ? '#16a34a' : 'white';
                const markerHtml = `
                 <div style="
                     background-color: ${bgColor};
-                    border: 2px solid white;
+                    border: 2px solid ${markerBorder};
                     border-radius: 50% 50% 50% 0;
                     width: 30px;
                     height: 30px;
@@ -612,8 +657,14 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                popupContainer.appendChild(nameEl);
 
                const typeEl = document.createElement('p');
-               typeEl.style.cssText = `margin:4px 0; font-size:14px; font-weight:bold; color:${bgColor}`;
-               typeEl.textContent = isRenewal ? ((t as any).reports.map?.popups?.liquidation || 'LIQUIDACIÓN') : (log.type === CollectionLogType.PAYMENT ? ((t as any).reports.map?.popups?.payment || 'PAGO') : ((t as any).reports.map?.popups?.noPayment || 'NO PAGO'));
+               typeEl.style.cssText = `margin:4px 0; font-size:14px; font-weight:bold; color:${isLocationMarkAssigned ? '#16a34a' : bgColor}`;
+               typeEl.textContent = isLocationMark
+                  ? (isLocationMarkAssigned ? `UBICACIÓN REGISTRADA (${markTarget})` : `UBICACIÓN (${markTarget})`)
+                  : isRenewal
+                     ? ((t as any).reports.map?.popups?.liquidation || 'LIQUIDACIÓN')
+                     : (log.type === CollectionLogType.PAYMENT
+                        ? ((t as any).reports.map?.popups?.payment || 'PAGO')
+                        : ((t as any).reports.map?.popups?.noPayment || 'NO PAGO'));
                popupContainer.appendChild(typeEl);
 
                const timeEl = document.createElement('p');
@@ -637,19 +688,19 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
 
                if (distanceNote) {
                   const distEl = document.createElement('div');
-                  distEl.style.cssText = `margin-top:6px; font-size:9px; font-weight:bold; color:${isNoPaymentWithoutClientLoc ? '#ef4444' : bgColor}; border-top:1px solid #e2e8f0; padding-top:5px; line-height:1.6; text-align:center;`;
+                  distEl.style.cssText = `margin-top:6px; font-size:9px; font-weight:bold; color:${isLocationMarkAssigned ? '#16a34a' : isLocationMark ? '#9333ea' : isNoPaymentWithoutClientLoc ? '#ef4444' : bgColor}; border-top:1px solid #e2e8f0; padding-top:5px; line-height:1.6; text-align:center;`;
                   const distTextEl = document.createElement('span');
                   distTextEl.textContent = distanceNote;
                   distEl.appendChild(distTextEl);
 
-                  if (isNoPaymentWithoutClientLoc && updateClient && client && Number.isFinite(lat) && Number.isFinite(lng)) {
+                  if (showAssignButton && updateClient && client && Number.isFinite(lat) && Number.isFinite(lng)) {
                      const assignBtnEl = document.createElement('button');
                      assignBtnEl.type = 'button';
-                     assignBtnEl.textContent = '📍 Asignar al cliente';
+                     assignBtnEl.textContent = isLocationMark ? `📍 Asignar ${markTarget} al cliente` : '📍 Asignar al cliente';
                      assignBtnEl.style.cssText = 'display:block; margin-top:6px; cursor:pointer; font-size:10px; font-weight:bold; color:white; background-color:#ea580c; border:none; padding:6px 10px; border-radius:6px; width:100%; box-shadow:0 2px 4px rgba(0,0,0,0.2);';
                      assignBtnEl.addEventListener('click', (ev) => {
                         ev.stopPropagation();
-                        (window as any).__assignMapLocation?.(client.id, lat, lng);
+                        (window as any).__assignMapLocation?.(client.id, lat, lng, isLocationMark ? markTarget : undefined);
                      });
                      distEl.appendChild(assignBtnEl);
                   }
@@ -700,7 +751,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
       } catch (e) {
          console.error('Error drawing map markers', e);
       }
-   }, [mapData, selectedFilter, t, isLiveTracking, noPaymentSubFilter, activeSettings, updateClient, leafletReady]);
+   }, [mapData, selectedFilter, t, isLiveTracking, noPaymentSubFilter, activeSettings, updateClient, leafletReady, state.clients]);
    // --- NEW PDF EXPORT FUNCTION ---
    const handleExportPDF = (report: any, collectorId: string) => {
       if (!report) return;
@@ -1682,6 +1733,13 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                   >
                      <span className="text-base">😇</span> <span>{(t as any).reports.filters?.renew || 'Renovar'}</span>
                   </button>
+                  <button
+                     onClick={() => { setSelectedFilter('location_mark'); setNoPaymentSubFilter('all'); }}
+                     className={`flex items-center gap-1 px-4 py-2 rounded-sm text-[9px] font-black uppercase tracking-widest transition-all border ${selectedFilter === 'location_mark' ? 'bg-purple-600 text-white border-purple-600 shadow-lg' : 'bg-slate-700 text-white border-purple-400 hover:bg-slate-600'}`}
+                     title="Ubicaciones marcadas desde los botones rojos de Casa/Negocio"
+                  >
+                     <span className="text-base">❓</span> <span>Ubicación</span>
+                  </button>
                </div>
 
                {/* Leyenda (Derecha) */}
@@ -1775,14 +1833,31 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
 
                            const isPayment = log.type === CollectionLogType.PAYMENT;
                            const isRenewal = log.isRenewal;
-                           const isNoPayment = !isPayment && !isRenewal;
+                           const isLocationMark = log.type === CollectionLogType.LOCATION_MARK;
+                           const isNoPayment = log.type === CollectionLogType.NO_PAGO;
+                           const markTarget = (log.notes || '').toUpperCase().includes('NEGOCIO') ? 'NEGOCIO' : 'CASA';
+                           const isLocationMarkAssigned = isLocationMark && (
+                              markTarget === 'CASA'
+                                 ? !!(client?.domicilioLocation && (Math.abs(client.domicilioLocation.lat) > 0.1 || Math.abs(client.domicilioLocation.lng) > 0.1))
+                                 : !!(client?.location && (Math.abs(client.location.lat) > 0.1 || Math.abs(client.location.lng) > 0.1))
+                           );
 
                            // Calcular emoji y color igual que el mapa
-                           let emoji = '😡';
+                           let emoji: React.ReactNode = '😡';
                            let colorClass = 'text-red-600';
                            let bgClass = 'bg-red-100';
 
-                           if (isRenewal) {
+                           if (isLocationMark) {
+                              if (isLocationMarkAssigned) {
+                                 emoji = <i className="fa-solid fa-thumbs-up text-emerald-600"></i>;
+                                 colorClass = 'text-emerald-700';
+                                 bgClass = 'bg-white border border-emerald-500';
+                              } else {
+                                 emoji = '❓';
+                                 colorClass = 'text-purple-700';
+                                 bgClass = 'bg-purple-100';
+                              }
+                           } else if (isRenewal) {
                               emoji = '😇';
                               colorClass = 'text-blue-600';
                               bgClass = 'bg-blue-100';
@@ -1823,7 +1898,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                               }
                            }
 
-                           const label = isRenewal ? ((t as any).reports.historyTable?.statuses?.renewed || 'Liquidado') : isPayment ? (log.isVirtual ? ((t as any).reports.historyTable?.statuses?.transfer || 'Transferencia') : ((t as any).reports.historyTable?.statuses?.collected || 'Cobrado')) : ((t as any).reports.historyTable?.statuses?.noPayment || 'No Pago');
+                           const label = isLocationMark ? (isLocationMarkAssigned ? `Ubicación OK (${markTarget})` : `Ubicación (${markTarget})`) : isRenewal ? ((t as any).reports.historyTable?.statuses?.renewed || 'Liquidado') : isPayment ? (log.isVirtual ? ((t as any).reports.historyTable?.statuses?.transfer || 'Transferencia') : ((t as any).reports.historyTable?.statuses?.collected || 'Cobrado')) : ((t as any).reports.historyTable?.statuses?.noPayment || 'No Pago');
                            const hasMapMarker = !!(log.location && log.location.lat !== 0 && markerRefs.current.has(log.id));
 
                            const handleRowClick = () => {

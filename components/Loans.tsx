@@ -33,6 +33,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
   const receiptCardRef = useRef<HTMLDivElement>(null);
   const qrChannelRef = useRef<any>(null);
   const [isSharing, setIsSharing] = useState(false);
+  const [markingGpsKey, setMarkingGpsKey] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'gestion' | 'renovaciones' | 'vencidos' | 'ocultos'>('gestion');
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -394,12 +395,74 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
     setShowPaymentInput(true);
   };
 
+  const hasValidGpsCoords = (coords?: { lat: number; lng: number }) =>
+    !!(
+      coords &&
+      Number.isFinite(Number(coords.lat)) &&
+      Number.isFinite(Number(coords.lng)) &&
+      (Number(coords.lat) !== 0 || Number(coords.lng) !== 0)
+    );
+
   const handleOpenMap = (coords?: { lat: number, lng: number }) => {
-    if (!coords || (coords.lat === 0 && coords.lng === 0)) {
+    if (!hasValidGpsCoords(coords)) {
       alert("Ubicación no registrada para este cliente.");
       return;
     }
-    window.open(`https://www.google.com/maps?q=${coords.lat},${coords.lng}`, '_blank');
+    window.open(`https://www.google.com/maps?q=${coords!.lat},${coords!.lng}`, '_blank');
+  };
+
+  const handleGpsButtonClick = async (
+    client: Client | undefined,
+    loan: Loan,
+    kind: 'CASA' | 'NEGOCIO'
+  ) => {
+    if (!client) return;
+    const coords = kind === 'CASA' ? client.domicilioLocation : client.location;
+
+    // Color normal (verde/azul): ya tiene ubicación → abrir Google Maps como siempre
+    if (hasValidGpsCoords(coords)) {
+      window.open(`https://www.google.com/maps?q=${coords!.lat},${coords!.lng}`, '_blank');
+      return;
+    }
+
+    // Color ROJO (sin ubicación): marcar GPS actual y enviarlo a GPS Rastreo como pin ❓
+    const key = `${loan.id}-${kind}`;
+    if (markingGpsKey === key) return;
+
+    const ok = window.confirm(
+      `Este cliente no tiene ubicación de ${kind} registrada.\n\n¿Deseas marcar tu ubicación GPS actual para ${kind} de ${client.name.toUpperCase()} y enviarla a GPS Rastreo?`
+    );
+    if (!ok) return;
+
+    setMarkingGpsKey(key);
+    try {
+      const currentLoc = await getFastLocation(activeLocation || null);
+      if (!currentLoc || (currentLoc.lat === 0 && currentLoc.lng === 0)) {
+        alert('No se pudo obtener tu ubicación GPS. Verifica que el GPS esté encendido e intenta de nuevo.');
+        return;
+      }
+
+      const markLog: CollectionLog = {
+        id: generateUUID(),
+        loanId: loan.id,
+        clientId: client.id,
+        type: CollectionLogType.LOCATION_MARK,
+        amount: 0,
+        date: new Date().toISOString(),
+        location: { lat: currentLoc.lat, lng: currentLoc.lng },
+        notes: kind,
+        recordedBy: state.currentUser?.id,
+        collectorId: state.currentUser?.id
+      };
+
+      addCollectionAttempt(markLog);
+      alert(`✅ Ubicación de ${kind} marcada y enviada a GPS Rastreo para asignar al cliente.`);
+    } catch (err) {
+      console.error('[Loans] Error marcando ubicación GPS:', err);
+      alert('No se pudo marcar la ubicación GPS. Intenta de nuevo.');
+    } finally {
+      setMarkingGpsKey(null);
+    }
   };
 
   const handleDirectWhatsApp = (phone: string) => {
@@ -1292,23 +1355,61 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                 return (
                   <div key={loan.id} className="bg-slate-900 rounded-md md:rounded-md border border-slate-800 shadow-xl hover:shadow-2xl transition-all group overflow-hidden flex flex-col">
                     <div className="p-4 md:p-6 space-y-3 md:space-y-4 flex-1">
-                      <div className="flex justify-between items-start">
-                        <div className="w-10 h-10 md:w-12 md:h-12 bg-slate-800 text-slate-300 rounded-md md:rounded-md flex items-center justify-center text-lg md:text-xl font-black shadow-inner group-hover:bg-blue-600 group-hover:text-white transition-all uppercase border border-slate-700">
-                          {client?.name.charAt(0)}
-                        </div>
-                        <div className="text-right flex flex-col items-end gap-1">
-                          <span className={`px-2 py-0.5 md:px-3 md:py-1 rounded-md md:rounded-md text-[7px] md:text-[8px] font-black uppercase border ${daysOverdue > 0 ? 'bg-red-900/30 text-red-400 border-red-900/50 animate-pulse' : 'bg-emerald-900/30 text-emerald-400 border-emerald-900/50'}`}>
-                            {daysOverdue > 0 ? `${daysOverdue} ${((t as any).loans?.card || {}).daysOverdue}` : ((t as any).loans?.card || {}).upToDate}
-                          </span>
-                          <button 
-                            onClick={() => handleDirectWhatsApp(client?.phone || '')}
-                            className="w-8 h-8 bg-emerald-900/30 text-emerald-400 rounded-md flex items-center justify-center hover:bg-emerald-600 hover:text-white transition-all shadow-sm border border-emerald-900/50"
-                            title="Chat Directo"
-                          >
-                            <i className="fa-brands fa-whatsapp"></i>
-                          </button>
-                        </div>
-                      </div>
+                      {(() => {
+                        const hasHomeGps = hasValidGpsCoords(client?.domicilioLocation);
+                        const hasBizGps = hasValidGpsCoords(client?.location);
+                        const isMarkingHome = markingGpsKey === `${loan.id}-CASA`;
+                        const isMarkingBiz = markingGpsKey === `${loan.id}-NEGOCIO`;
+                        return (
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="w-10 h-10 md:w-11 md:h-11 shrink-0 bg-slate-800 text-slate-300 rounded-md flex items-center justify-center text-lg md:text-xl font-black shadow-inner group-hover:bg-blue-600 group-hover:text-white transition-all uppercase border border-slate-700">
+                              {client?.name.charAt(0)}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-1 justify-center">
+                              <button
+                                disabled={isMarkingHome}
+                                onClick={() => handleGpsButtonClick(client, loan, 'CASA')}
+                                title={hasHomeGps ? 'Ver ubicación de Casa en Google Maps' : 'Sin ubicación de Casa — Toca para marcar tu GPS actual'}
+                                className={`h-10 px-2.5 rounded-md text-[8px] font-black uppercase flex flex-col items-center justify-center gap-0.5 transition-all shadow-sm border shrink-0 ${
+                                  hasHomeGps
+                                    ? 'bg-emerald-950/70 text-emerald-400 hover:bg-emerald-600 hover:text-white border-emerald-500/60'
+                                    : 'bg-red-950/80 text-red-400 hover:bg-red-600 hover:text-white border-red-500/60'
+                                }`}
+                              >
+                                <i className={`fa-solid ${isMarkingHome ? 'fa-spinner fa-spin' : 'fa-house-chimney'} text-xs`}></i>
+                                <span className="leading-none">{((t as any).loans?.card || {}).home}</span>
+                              </button>
+
+                              <button
+                                disabled={isMarkingBiz}
+                                onClick={() => handleGpsButtonClick(client, loan, 'NEGOCIO')}
+                                title={hasBizGps ? 'Ver ubicación de Negocio en Google Maps' : 'Sin ubicación de Negocio — Toca para marcar tu GPS actual'}
+                                className={`h-10 px-2.5 rounded-md text-[8px] font-black uppercase flex flex-col items-center justify-center gap-0.5 transition-all shadow-sm border shrink-0 ${
+                                  hasBizGps
+                                    ? 'bg-sky-950/70 text-sky-400 hover:bg-blue-600 hover:text-white border-sky-500/60'
+                                    : 'bg-red-950/80 text-red-400 hover:bg-red-600 hover:text-white border-red-500/60'
+                                }`}
+                              >
+                                <i className={`fa-solid ${isMarkingBiz ? 'fa-spinner fa-spin' : 'fa-briefcase'} text-xs`}></i>
+                                <span className="leading-none">{((t as any).loans?.card || {}).business}</span>
+                              </button>
+
+                              <button
+                                onClick={() => handleDirectWhatsApp(client?.phone || '')}
+                                className="w-10 h-10 shrink-0 bg-emerald-900/35 text-emerald-400 rounded-full flex items-center justify-center hover:bg-emerald-600 hover:text-white transition-all shadow-sm border border-emerald-500/50 text-base"
+                                title="Chat Directo WhatsApp"
+                              >
+                                <i className="fa-brands fa-whatsapp"></i>
+                              </button>
+                            </div>
+
+                            <span className={`h-10 px-2.5 shrink-0 rounded-md text-[8px] md:text-[9px] font-black uppercase border flex items-center justify-center text-center leading-tight ${daysOverdue > 0 ? 'bg-red-950/80 text-red-400 border-red-500/60 animate-pulse' : 'bg-emerald-900/30 text-emerald-400 border-emerald-900/50'}`}>
+                              {daysOverdue > 0 ? `${daysOverdue} ${((t as any).loans?.card || {}).daysOverdue}` : ((t as any).loans?.card || {}).upToDate}
+                            </span>
+                          </div>
+                        );
+                      })()}
 
                       <div className="min-w-0">
                         <h4 className="font-black text-white text-base md:text-lg uppercase tracking-tight truncate">{client?.name}</h4>
@@ -1329,45 +1430,8 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                             <i className="fa-solid fa-location-dot"></i> {client?.address}
                           </p>
                           
-                          {/* SECCIÓN GPS ESTILO EXPEDIENTE */}
-                          {(() => {
-                            const hasHomeGps = !!(
-                              client?.domicilioLocation &&
-                              Number.isFinite(Number(client.domicilioLocation.lat)) &&
-                              Number.isFinite(Number(client.domicilioLocation.lng)) &&
-                              (Number(client.domicilioLocation.lat) !== 0 || Number(client.domicilioLocation.lng) !== 0)
-                            );
-                            const hasBizGps = !!(
-                              client?.location &&
-                              Number.isFinite(Number(client.location.lat)) &&
-                              Number.isFinite(Number(client.location.lng)) &&
-                              (Number(client.location.lat) !== 0 || Number(client.location.lng) !== 0)
-                            );
-                            return (
-                          <div className="flex items-center gap-2 mt-1 py-1 flex-wrap">
-                            <span className="text-[7px] font-black text-slate-500 uppercase tracking-tighter">{((t as any).loans?.card || {}).gpsMap}</span>
-                            <button 
-                              onClick={() => handleOpenMap(client?.domicilioLocation)}
-                              title={hasHomeGps ? 'Ver ubicación de Casa en Google Maps' : 'Ubicación de Casa sin registrar'}
-                              className={`px-3 py-1 rounded-full text-[8px] font-black uppercase flex items-center gap-1 transition-all shadow-sm border ${
-                                hasHomeGps
-                                  ? 'bg-slate-800 text-emerald-400 hover:bg-emerald-600 hover:text-white border-slate-700'
-                                  : 'bg-red-950/80 text-red-400 hover:bg-red-600 hover:text-white border-red-500/60'
-                              }`}
-                            >
-                              <i className="fa-solid fa-house-chimney"></i> {((t as any).loans?.card || {}).home}
-                            </button>
-                            <button 
-                              onClick={() => handleOpenMap(client?.location)}
-                              title={hasBizGps ? 'Ver ubicación de Negocio en Google Maps' : 'Ubicación de Negocio sin registrar'}
-                              className={`px-3 py-1 rounded-full text-[8px] font-black uppercase flex items-center gap-1 transition-all shadow-sm border ${
-                                hasBizGps
-                                  ? 'bg-slate-800 text-blue-400 hover:bg-blue-600 hover:text-white border-slate-700'
-                                  : 'bg-red-950/80 text-red-400 hover:bg-red-600 hover:text-white border-red-500/60'
-                              }`}
-                            >
-                              <i className="fa-solid fa-briefcase"></i> {((t as any).loans?.card || {}).business}
-                            </button>
+                          {/* FRECUENCIA DEL PRÉSTAMO */}
+                          <div className="flex items-center gap-2 mt-0.5 py-0.5 flex-wrap">
                             {balance > 0.01 && (() => {
                               const DIAS = ((t as any).loans?.card || {}).daysOfWeek || ['DOMINGOS','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADOS'];
                               const startDate = new Date(loan.createdAt.split('T')[0] + 'T00:00:00');
@@ -1405,8 +1469,6 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                               }
                             })()}
                           </div>
-                            );
-                          })()}
                         </div>
                       </div>
 

@@ -36,6 +36,43 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
   const [selectedClient, setSelectedClient] = useState<string | null>(null);
   const [amountInput, setAmountInput] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [markingGpsKey, setMarkingGpsKey] = useState<string | null>(null);
+
+  const handleMarkMissingGps = async (client: Client, loanId: string, kind: 'CASA' | 'NEGOCIO') => {
+    const key = `${client.id}-${kind}`;
+    if (markingGpsKey === key) return;
+    const ok = window.confirm(
+      `Este cliente no tiene ubicación de ${kind} registrada.\n\n¿Deseas marcar tu ubicación GPS actual para ${kind} de ${client.name.toUpperCase()} y enviarla a GPS Rastreo?`
+    );
+    if (!ok) return;
+
+    setMarkingGpsKey(key);
+    try {
+      const currentLoc = await getFastLocation(activeLocation);
+      if (!currentLoc || (currentLoc.lat === 0 && currentLoc.lng === 0)) {
+        alert('No se pudo obtener tu ubicación GPS. Verifica que el GPS esté encendido e intenta de nuevo.');
+        return;
+      }
+      await addCollectionAttempt({
+        id: generateUUID(),
+        loanId,
+        clientId: client.id,
+        type: CollectionLogType.LOCATION_MARK,
+        amount: 0,
+        date: new Date().toISOString(),
+        location: { lat: currentLoc.lat, lng: currentLoc.lng },
+        notes: kind,
+        recordedBy: state.currentUser?.id,
+        collectorId: state.currentUser?.id
+      });
+      alert(`✅ Ubicación de ${kind} marcada y enviada a GPS Rastreo para asignar al cliente.`);
+    } catch (err) {
+      console.error('[MobileCollectorMode] Error marcando GPS:', err);
+      alert('No se pudo marcar la ubicación GPS. Intenta de nuevo.');
+    } finally {
+      setMarkingGpsKey(null);
+    }
+  };
   
   // States para el tipo de abono y recibo
   const [isVirtualProcessing, setIsVirtualProcessing] = useState(false);
@@ -722,10 +759,20 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                      {(() => {
                        const hasHomeGps = !!(client.domicilioLocation && Number.isFinite(Number(client.domicilioLocation.lat)) && Number.isFinite(Number(client.domicilioLocation.lng)) && (Number(client.domicilioLocation.lat) !== 0 || Number(client.domicilioLocation.lng) !== 0));
                        const hasBizGps = !!(client.location && Number.isFinite(Number(client.location.lat)) && Number.isFinite(Number(client.location.lng)) && (Number(client.location.lat) !== 0 || Number(client.location.lng) !== 0));
+                       const isMarkingHome = markingGpsKey === `${client.id}-CASA`;
+                       const isMarkingBiz = markingGpsKey === `${client.id}-NEGOCIO`;
                        return (
                          <>
-                           <a href={hasHomeGps ? `https://www.google.com/maps/search/?api=1&query=${client.domicilioLocation!.lat},${client.domicilioLocation!.lng}` : `https://www.google.com/maps/search/?api=1&query=${client.address}`} target="_blank" rel="noreferrer" className={`py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1 border ${hasHomeGps ? 'bg-blue-900/30 text-blue-400 border-blue-900/50' : 'bg-red-950/70 text-red-400 border-red-500/60'}`}><i className="fa-solid fa-house"></i> GPS {lang === 'fr' ? 'MAISON' : 'CASA'}</a>
-                           <a href={hasBizGps ? `https://www.google.com/maps/search/?api=1&query=${client.location!.lat},${client.location!.lng}` : `https://www.google.com/maps/search/?api=1&query=${client.workCity || ''} ${client.workStreetMain || ''}`} target="_blank" rel="noreferrer" className={`py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1 border ${hasBizGps ? 'bg-indigo-900/30 text-indigo-400 border-indigo-900/50' : 'bg-red-950/70 text-red-400 border-red-500/60'}`}><i className="fa-solid fa-briefcase"></i> GPS {lang === 'fr' ? 'TRAVAIL' : 'NEG.'}</a>
+                           {hasHomeGps ? (
+                             <a href={`https://www.google.com/maps/search/?api=1&query=${client.domicilioLocation!.lat},${client.domicilioLocation!.lng}`} target="_blank" rel="noreferrer" className="bg-blue-900/30 text-blue-400 border border-blue-900/50 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1"><i className="fa-solid fa-house"></i> GPS {lang === 'fr' ? 'MAISON' : 'CASA'}</a>
+                           ) : (
+                             <button type="button" disabled={isMarkingHome} onClick={() => handleMarkMissingGps(client, loan?.id || '', 'CASA')} className="bg-red-950/70 text-red-400 border border-red-500/60 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1"><i className={`fa-solid ${isMarkingHome ? 'fa-spinner fa-spin' : 'fa-house'}`}></i> GPS {lang === 'fr' ? 'MAISON' : 'CASA'}</button>
+                           )}
+                           {hasBizGps ? (
+                             <a href={`https://www.google.com/maps/search/?api=1&query=${client.location!.lat},${client.location!.lng}`} target="_blank" rel="noreferrer" className="bg-indigo-900/30 text-indigo-400 border border-indigo-900/50 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1"><i className="fa-solid fa-briefcase"></i> GPS {lang === 'fr' ? 'TRAVAIL' : 'NEG.'}</a>
+                           ) : (
+                             <button type="button" disabled={isMarkingBiz} onClick={() => handleMarkMissingGps(client, loan?.id || '', 'NEGOCIO')} className="bg-red-950/70 text-red-400 border border-red-500/60 py-3 rounded-xl text-[8px] uppercase tracking-widest font-black flex items-center justify-center gap-1 active:scale-95 text-center px-1"><i className={`fa-solid ${isMarkingBiz ? 'fa-spinner fa-spin' : 'fa-briefcase'}`}></i> GPS {lang === 'fr' ? 'TRAVAIL' : 'NEG.'}</button>
+                           )}
                          </>
                        );
                      })()}

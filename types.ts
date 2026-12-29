@@ -38,7 +38,8 @@ export enum CollectionLogType {
   NO_PAGO = 'NO_PAGO',
   OPENING = 'APERTURA',
   DELETED_PAYMENT = 'PAGO_ELIMINADO',
-  PENALTY = 'PENALIZACION'
+  PENALTY = 'PENALIZACION',
+  LOCATION_MARK = 'MARCA_UBICACION'
 }
 
 export interface Penalty {
