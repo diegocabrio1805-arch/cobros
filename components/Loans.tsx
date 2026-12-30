@@ -1349,8 +1349,10 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                 const progress = Math.min(100, (totalPaid / loan.totalAmount) * 100);
                 const installmentsPaid = Number((totalPaid / loan.installmentValue).toFixed(1));
                 
-                // Último pago global del cliente
-                const lastPayLog = [...cardLoanLogs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+                // Último movimiento global del cliente (para botón borrar) y último pago real (para badge)
+                const sortedCardLogs = [...cardLoanLogs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+                const lastPayLog = sortedCardLogs[0];
+                const lastRealPaymentLog = sortedCardLogs.find(l => l.type === CollectionLogType.PAYMENT && (l.amount || 0) > 0);
 
                 return (
                   <div key={loan.id} className="bg-slate-900 rounded-md md:rounded-md border border-slate-800 shadow-xl hover:shadow-2xl transition-all group overflow-hidden flex flex-col">
@@ -1430,43 +1432,89 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
                             <i className="fa-solid fa-location-dot"></i> {client?.address}
                           </p>
                           
-                          {/* FRECUENCIA DEL PRÉSTAMO */}
-                          <div className="flex items-center gap-2 mt-0.5 py-0.5 flex-wrap">
+                          {/* FRECUENCIA DEL PRÉSTAMO + ÚLTIMO PAGO */}
+                          <div className="flex items-center justify-between gap-2 mt-0.5 py-0.5 flex-wrap">
                             {balance > 0.01 && (() => {
                               const DIAS = ((t as any).loans?.card || {}).daysOfWeek || ['DOMINGOS','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADOS'];
                               const startDate = new Date(loan.createdAt.split('T')[0] + 'T00:00:00');
                               const diaSemana = DIAS[startDate.getDay()];
                               if (loan.frequency === Frequency.DAILY || loan.frequency === 'Diaria' as any) {
                                 return (
-                                  <span className="text-amber-400 text-sm font-black uppercase tracking-tight flex items-center gap-1.5">
+                                  <span className="text-amber-400 text-xs md:text-sm font-black uppercase tracking-tight flex items-center gap-1.5 shrink-0">
                                     <i className="fa-solid fa-sun text-xs"></i> {((t as any).loans?.card || {}).freqDaily || 'DIARIO · LUN A SÁB'}
                                   </span>
                                 );
                               } else if (loan.frequency === Frequency.DAILY_MF) {
                                 return (
-                                  <span className="text-emerald-400 text-sm font-black uppercase tracking-tight flex items-center gap-1.5">
+                                  <span className="text-emerald-400 text-xs md:text-sm font-black uppercase tracking-tight flex items-center gap-1.5 shrink-0">
                                     <i className="fa-solid fa-calendar-day text-xs"></i> {((t as any).loans?.card || {}).freqDailyMF || 'DIARIO · LUN A VIE'}
                                   </span>
                                 );
                               } else if (loan.frequency === Frequency.WEEKLY) {
                                 return (
-                                  <span className="text-violet-400 text-sm font-black uppercase tracking-tight flex items-center gap-1.5">
+                                  <span className="text-violet-400 text-xs md:text-sm font-black uppercase tracking-tight flex items-center gap-1.5 shrink-0">
                                     <i className="fa-solid fa-calendar-week text-xs"></i> {(((t as any).loans?.card || {}).freqWeekly || 'SEMANAL · ')} {diaSemana}
                                   </span>
                                 );
                               } else if (loan.frequency === Frequency.BIWEEKLY) {
                                 return (
-                                  <span className="text-blue-400 text-sm font-black uppercase tracking-tight flex items-center gap-1.5">
+                                  <span className="text-blue-400 text-xs md:text-sm font-black uppercase tracking-tight flex items-center gap-1.5 shrink-0">
                                     <i className="fa-solid fa-calendar-days text-xs"></i> {((t as any).loans?.card || {}).freqBiweekly || 'QUINCENAL'}
                                   </span>
                                 );
                               } else {
                                 return (
-                                  <span className="text-slate-300 text-sm font-black uppercase tracking-tight flex items-center gap-1.5">
+                                  <span className="text-slate-300 text-xs md:text-sm font-black uppercase tracking-tight flex items-center gap-1.5 shrink-0">
                                     <i className="fa-solid fa-calendar text-xs"></i> {((t as any).loans?.card || {}).freqMonthly || 'MENSUAL'}
                                   </span>
                                 );
                               }
+                            })()}
+
+                            {(() => {
+                              if (!lastRealPaymentLog) {
+                                return (
+                                  <div className="ml-auto px-2 py-1 rounded-md bg-slate-800/70 border border-slate-700/70 text-[8px] font-black uppercase tracking-wider text-slate-500">
+                                    Sin pagos aún
+                                  </div>
+                                );
+                              }
+                              const nowMid = new Date();
+                              nowMid.setHours(0, 0, 0, 0);
+                              const payDateObj = new Date(lastRealPaymentLog.date);
+                              const payMid = new Date(payDateObj);
+                              payMid.setHours(0, 0, 0, 0);
+                              const diffDays = Math.max(0, Math.round((nowMid.getTime() - payMid.getTime()) / (1000 * 60 * 60 * 24)));
+                              const daysLabel = diffDays === 0 ? 'HOY' : diffDays === 1 ? 'AYER' : `HACE ${diffDays} DÍAS`;
+                              const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+                              const payDateLabel = `${DIAS_SEMANA[payDateObj.getDay()]} ${String(payDateObj.getDate()).padStart(2, '0')}/${String(payDateObj.getMonth() + 1).padStart(2, '0')}/${String(payDateObj.getFullYear()).slice(-2)}`;
+                              const isTransfer = !!lastRealPaymentLog.isVirtual;
+                              return (
+                                <div
+                                  className={`ml-auto px-2.5 py-1 rounded-md border flex flex-col items-end leading-tight ${
+                                    isTransfer
+                                      ? 'bg-sky-950/60 border-sky-500/40'
+                                      : 'bg-emerald-950/60 border-emerald-500/40'
+                                  }`}
+                                  title={`Último pago: ${payDateLabel}`}
+                                >
+                                  <span className="text-[8px] font-black uppercase tracking-wider text-slate-300">
+                                    Últ. pago · <span className="text-amber-300">{daysLabel}</span>
+                                  </span>
+                                  <span className="text-[11px] md:text-xs font-black text-white tracking-tight mt-0.5">
+                                    {payDateLabel}
+                                  </span>
+                                  <span className="text-[10px] font-black uppercase tracking-wide flex items-center gap-1.5 mt-0.5">
+                                    <span className={isTransfer ? 'text-sky-400' : 'text-emerald-400'}>
+                                      <i className={`fa-solid ${isTransfer ? 'fa-building-columns' : 'fa-money-bill-wave'} mr-1 text-[8px]`}></i>
+                                      {isTransfer ? 'TRANSF.' : 'EFECTIVO'}
+                                    </span>
+                                    <span className="text-white font-mono">
+                                      {formatCurrency(lastRealPaymentLog.amount || 0, state.settings)}
+                                    </span>
+                                  </span>
+                                </div>
+                              );
                             })()}
                           </div>
                         </div>
