@@ -416,7 +416,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
          }
 
          (Array.isArray(mapData) ? mapData : []).forEach((log, index) => {
-            const client = (Array.isArray(state.clients) ? state.clients : []).find(c => c.id === log.clientId);
+            const client = (Array.isArray(clientsRef.current) ? clientsRef.current : []).find(c => c.id === log.clientId);
             if (log.type === CollectionLogType.OPENING || !client) return;
 
             const hasGeo = log.location && log.location.lat !== 0 && log.location.lng !== 0;
@@ -442,7 +442,7 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                   : 0;
                calculatedDist += distToNext;
 
-               if (diffMinutes > 20 && distToNext < 1) {
+               if (log.type !== CollectionLogType.LOCATION_MARK && diffMinutes > 20 && distToNext < 1) {
                   isDevil = true;
                   devils++;
                   const mins = Math.round(diffMinutes);
@@ -712,9 +712,11 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                   popupContainer.appendChild(distEl);
                }
 
-               const marker = L.marker([lat, lng], { icon: googleIcon })
+               const baseZIndex = isLocationMark && !isLocationMarkAssigned ? 600 : 0;
+               const marker = L.marker([lat, lng], { icon: googleIcon, zIndexOffset: baseZIndex })
                   .bindPopup(popupContainer)
                   .addTo(layerGroup.current);
+               (marker as any)._baseZIndex = baseZIndex;
                markerRefs.current.set(log.id, marker);
             }
 
@@ -1911,9 +1913,20 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                            const handleRowClick = () => {
                               const m = markerRefs.current.get(log.id);
                               if (!m || !leafletMap.current) return;
+                              // Traer el pin seleccionado al frente por encima de otros pines/banderas superpuestos
+                              if (typeof m.setZIndexOffset === 'function') {
+                                 m.setZIndexOffset(5000);
+                                 setTimeout(() => {
+                                    if (typeof m.setZIndexOffset === 'function') {
+                                       m.setZIndexOffset((m as any)._baseZIndex || 0);
+                                    }
+                                 }, 3500);
+                              }
                               leafletMap.current.flyTo(m.getLatLng(), 18, { animate: true, duration: 0.8 });
                               const el = m.getElement();
                               if (el) {
+                                 el.classList.remove('marker-bounce');
+                                 void el.offsetWidth;
                                  el.classList.add('marker-bounce');
                                  setTimeout(() => el.classList.remove('marker-bounce'), 2600);
                               }
