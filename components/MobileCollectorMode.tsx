@@ -238,13 +238,14 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
   };
 
   const setMethodInRoute = (method: 'cash' | 'virtual' | 'renewal' | 'qr', loan: any) => {
+    const wasRenewal = isRenewalProcessing;
     setIsVirtualProcessing(method === 'virtual');
     setIsRenewalProcessing(method === 'renewal');
     setIsQrProcessing(method === 'qr');
-    const totalPaid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
     if (method === 'renewal') {
+      const totalPaid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
       setAmountInput(Math.max(0, loan.totalAmount - totalPaid).toString());
-    } else {
+    } else if (wasRenewal) {
       setAmountInput(Math.max(0, loan.installmentValue).toString());
     }
   };

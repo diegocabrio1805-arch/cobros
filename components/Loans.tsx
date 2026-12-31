@@ -624,6 +624,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
   };
 
   const setMethod = (method: 'cash' | 'virtual' | 'renewal' | 'qr') => {
+    const wasRenewal = isRenewalPayment;
     setIsVirtualPayment(method === 'virtual');
     setIsRenewalPayment(method === 'renewal');
     setIsQrPayment(method === 'qr');
@@ -634,7 +635,8 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
         const totalPaid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
         setPaymentAmount(Math.max(0, loan.totalAmount - totalPaid));
       }
-    } else {
+    } else if (wasRenewal && selectedLoanId) {
+      // Solo restaurar la cuota si veníamos de RENOVAR; entre Efectivo / Transf. / QR conservar el monto escrito
       const loan = (Array.isArray(state.loans) ? state.loans : []).find(l => l.id === selectedLoanId);
       if (loan) setPaymentAmount(loan.installmentValue);
     }

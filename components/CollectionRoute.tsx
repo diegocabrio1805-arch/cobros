@@ -387,16 +387,17 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
   };
 
   const setMethodInRoute = (method: 'cash' | 'virtual' | 'renewal' | 'qr') => {
+    const wasRenewal = isRenewalProcessing;
     setIsVirtualProcessing(method === 'virtual');
     setIsRenewalProcessing(method === 'renewal');
     setIsQrProcessing(method === 'qr');
 
     const loan = (Array.isArray(enrichedRoute) ? enrichedRoute : []).find(l => l.clientId === selectedClient);
     if (!loan) return;
-    const totalPaid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
     if (method === 'renewal') {
+      const totalPaid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
       setAmountInput(Math.max(0, loan.totalAmount - totalPaid).toString());
-    } else {
+    } else if (wasRenewal) {
       setAmountInput(Math.max(0, loan.installmentValue - (loan.paidPeriod || 0)).toString());
     }
   };
