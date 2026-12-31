@@ -1295,30 +1295,35 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
 
       {/* FILTROS POR FRECUENCIA - solo en Gestión */}
       {viewMode === 'gestion' && (
-        <div className="bg-white p-2 rounded-md border border-slate-100 shadow-sm flex items-center gap-1 overflow-x-auto">
+        <div className="bg-white p-1.5 md:p-2 rounded-md border border-slate-100 shadow-sm grid grid-cols-5 gap-1 md:gap-2">
           {([
-            { key: 'all',              label: ((t as any).loans?.filters || {}).all,          icon: 'fa-layer-group',    active: 'bg-slate-900 text-white shadow-lg',   idle: 'text-slate-400 hover:bg-slate-50' },
-            { key: 'Diaria',           label: ((t as any).loans?.filters || {}).daily,        icon: 'fa-sun',            active: 'bg-amber-500 text-white shadow-lg',   idle: 'text-slate-400 hover:bg-amber-50 hover:text-amber-600' },
-            { key: Frequency.WEEKLY,    label: ((t as any).loans?.filters || {}).weekly,        icon: 'fa-calendar-week',  active: 'bg-violet-600 text-white shadow-lg',  idle: 'text-slate-400 hover:bg-violet-50 hover:text-violet-600' },
-            { key: Frequency.BIWEEKLY,  label: ((t as any).loans?.filters || {}).biweekly,      icon: 'fa-calendar-days',  active: 'bg-blue-600 text-white shadow-lg',    idle: 'text-slate-400 hover:bg-blue-50 hover:text-blue-600' },
-            { key: Frequency.MONTHLY,   label: ((t as any).loans?.filters || {}).monthly,        icon: 'fa-calendar',       active: 'bg-slate-600 text-white shadow-lg',   idle: 'text-slate-400 hover:bg-slate-50 hover:text-slate-600' },
-          ] as const).map(tab => (
-            <button
-              key={tab.key}
-              onClick={() => setFrequencyFilter(tab.key as any)}
-              className={`flex-1 py-2.5 md:py-3 rounded-md font-black text-[9px] md:text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 min-w-[70px] ${frequencyFilter === tab.key ? tab.active : tab.idle}`}
-            >
-              <i className={`fa-solid ${tab.icon}`}></i>
-              {tab.label}
-              {tab.key !== 'all' && (
-                <span className={`text-[7px] font-black px-1 py-0.5 rounded-full ${frequencyFilter === tab.key ? 'bg-white/20' : 'bg-slate-100 text-slate-500'}`}>
-                  {tab.key === 'Diaria' 
-                    ? filteredLoans.filter(l => !(l as any)._isNewClient && (l.frequency === Frequency.DAILY || l.frequency === Frequency.DAILY_MF || l.frequency === 'Diaria' as any)).length
-                    : filteredLoans.filter(l => !(l as any)._isNewClient && l.frequency === tab.key).length}
+            { key: 'all',              label: ((t as any).loans?.filters || {}).all,          active: 'bg-slate-900 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-slate-50' },
+            { key: 'Diaria',           label: ((t as any).loans?.filters || {}).daily,        active: 'bg-amber-500 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-amber-50 hover:text-amber-600' },
+            { key: Frequency.WEEKLY,    label: ((t as any).loans?.filters || {}).weekly,       active: 'bg-violet-600 text-white shadow-lg',  idle: 'text-slate-500 hover:bg-violet-50 hover:text-violet-600' },
+            { key: Frequency.BIWEEKLY,  label: ((t as any).loans?.filters || {}).biweekly,     active: 'bg-blue-600 text-white shadow-lg',    idle: 'text-slate-500 hover:bg-blue-50 hover:text-blue-600' },
+            { key: Frequency.MONTHLY,   label: ((t as any).loans?.filters || {}).monthly,      active: 'bg-slate-600 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-slate-50 hover:text-slate-600' },
+          ] as const).map(tab => {
+            const count =
+              tab.key === 'all'
+                ? filteredLoans.filter(l => !(l as any)._isNewClient).length
+                : tab.key === 'Diaria'
+                  ? filteredLoans.filter(l => !(l as any)._isNewClient && (l.frequency === Frequency.DAILY || l.frequency === Frequency.DAILY_MF || l.frequency === 'Diaria' as any)).length
+                  : filteredLoans.filter(l => !(l as any)._isNewClient && l.frequency === tab.key).length;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setFrequencyFilter(tab.key as any)}
+                className={`py-2 md:py-2.5 px-1 rounded-md font-black uppercase transition-all flex flex-col items-center justify-center gap-1 ${frequencyFilter === tab.key ? tab.active : tab.idle}`}
+              >
+                <span className="text-[8px] sm:text-[10px] tracking-tight sm:tracking-widest leading-none truncate max-w-full">
+                  {tab.label}
                 </span>
-              )}
-            </button>
-          ))}
+                <span className={`text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full leading-none font-mono ${frequencyFilter === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
