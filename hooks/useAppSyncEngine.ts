@@ -171,6 +171,7 @@ export const useAppSyncEngine = (
       }
 
       const mappedData = { ...newData };
+      const rawUsersList = Array.isArray(newData.users) ? newData.users : [];
       if (mappedData.users) {
         mappedData.users = mappedData.users.filter((u: any) => !u.deletedAt);
       }
@@ -186,11 +187,45 @@ export const useAppSyncEngine = (
       if (mappedData.expenses) updatedState.expenses = mergeData(updatedState.expenses, mappedData.expenses, pendingAddIds, pendingDeleteIds, !!isFullSync);
       if (mappedData.isolatedExpenses) updatedState.isolatedExpenses = mergeData(updatedState.isolatedExpenses || [], mappedData.isolatedExpenses, pendingAddIds, pendingDeleteIds, !!isFullSync);
       if (mappedData.simulatedOrders) updatedState.simulatedOrders = mergeData(updatedState.simulatedOrders || [], mappedData.simulatedOrders, pendingAddIds, pendingDeleteIds, !!isFullSync);
+      let forceLogoutReason: string | null = null;
       if (mappedData.users) {
         updatedState.users = mergeData(updatedState.users, mappedData.users, pendingAddIds, pendingDeleteIds, !!isFullSync);
-        if (prev.currentUser && mappedData.users.length > 0) {
+        if (prev.currentUser && rawUsersList.length > 0) {
+          const hasPendingSelfUpdate = Array.isArray(queue) && queue.some(
+            (item: any) => item.operation === 'UPDATE_USER' && item.data?.id === prev.currentUser!.id
+          );
+          const rawCurrentUser = rawUsersList.find((u: any) => u.id === prev.currentUser!.id) as any;
+          const isDeleted = !!(rawCurrentUser && (rawCurrentUser.deletedAt || rawCurrentUser.deleted_at));
           const refreshedCurrentUser = mappedData.users.find((u: any) => u.id === prev.currentUser!.id);
-          if (refreshedCurrentUser) {
+
+          // Solo cerrar sesión si no hay cobros/cambios pendientes por subir ni una edición propia en cola
+          if (queue.length === 0 && !hasPendingSelfUpdate) {
+            if (isDeleted) {
+              forceLogoutReason = 'Tu cuenta ha sido eliminada. Vuelve a contactar al administrador.';
+            } else if (refreshedCurrentUser) {
+              const prevUsername = (prev.currentUser.username || '').trim().toLowerCase();
+              const nextUsername = (refreshedCurrentUser.username || '').trim().toLowerCase();
+              const usernameChanged = !!(prevUsername && nextUsername && prevUsername !== nextUsername);
+
+              const prevPassword = prev.currentUser.password;
+              const nextPassword = refreshedCurrentUser.password;
+              const passwordChanged = !!(
+                typeof prevPassword === 'string' && prevPassword.length > 0 &&
+                typeof nextPassword === 'string' && nextPassword.length > 0 &&
+                prevPassword !== nextPassword
+              );
+
+              if (refreshedCurrentUser.blocked === true) {
+                forceLogoutReason = 'Tu cuenta ha sido bloqueada por el administrador.';
+              } else if (usernameChanged || passwordChanged) {
+                forceLogoutReason = 'Tu usuario o contraseña fueron modificados. Vuelve a iniciar sesión.';
+              }
+            }
+          }
+
+          if (forceLogoutReason) {
+            updatedState.currentUser = null;
+          } else if (refreshedCurrentUser) {
             const mappedUser = {
               ...prev.currentUser,
               ...refreshedCurrentUser,
@@ -232,6 +267,15 @@ export const useAppSyncEngine = (
          return { ...currentPrev, ...updatedState };
       });
       immediateSave(updatedState);
+
+      if (forceLogoutReason) {
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch (e) {}
+        setTimeout(() => {
+          alert(forceLogoutReason);
+        }, 100);
+      }
     })(baseState);
   }, [setState, immediateSave]);
 
