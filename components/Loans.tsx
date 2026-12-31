@@ -62,6 +62,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
   const [isWaitingForQrPayment, setIsWaitingForQrPayment] = useState(false);
   const [hasQrConfig, setHasQrConfig] = useState(false);
   const [frequencyFilter, setFrequencyFilter] = useState<'all' | 'Diaria' | Frequency>('all');
+  const [minDaysSinceLastPay, setMinDaysSinceLastPay] = useState<string>('');
 
   useEffect(() => {
     const checkQrConfig = async () => {
@@ -322,19 +323,80 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
   // RESET PAGE ON FILTER CHANGE
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, viewMode, frequencyFilter]);
+  }, [searchTerm, viewMode, frequencyFilter, minDaysSinceLastPay]);
 
-  // FILTRO POR FRECUENCIA
+  // Mapa O(N) de días transcurridos desde el último pago real por cliente
+  const lastPaymentDaysByClientMap = useMemo(() => {
+    const latestPayMsByClient = new Map<string, number>();
+    const logs = Array.isArray(state.collectionLogs) ? state.collectionLogs : [];
+    for (let i = 0; i < logs.length; i++) {
+      const l = logs[i];
+      if (l.type !== CollectionLogType.PAYMENT || l.isOpening || l.deletedAt || !(l.amount && l.amount > 0)) continue;
+      const tMs = new Date(l.date).getTime();
+      if (!Number.isFinite(tMs)) continue;
+      const prev = latestPayMsByClient.get(l.clientId);
+      if (prev === undefined || tMs > prev) {
+        latestPayMsByClient.set(l.clientId, tMs);
+      }
+    }
+    const nowMid = new Date();
+    nowMid.setHours(0, 0, 0, 0);
+    const nowMidMs = nowMid.getTime();
+    const daysMap = new Map<string, number>();
+    latestPayMsByClient.forEach((ms, clientId) => {
+      const payMid = new Date(ms);
+      payMid.setHours(0, 0, 0, 0);
+      const diffDays = Math.max(0, Math.round((nowMidMs - payMid.getTime()) / (1000 * 60 * 60 * 24)));
+      daysMap.set(clientId, diffDays);
+    });
+    return daysMap;
+  }, [state.collectionLogs]);
+
+  const minDaysFilterNum = useMemo(() => {
+    const trimmed = minDaysSinceLastPay.trim();
+    if (!trimmed) return null;
+    const parsed = parseInt(trimmed, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }, [minDaysSinceLastPay]);
+
+  // FILTRO POR FRECUENCIA + DÍAS DESDE ÚLTIMO PAGO
   const frequencyFilteredLoans = useMemo(() => {
-    if (frequencyFilter === 'all') return filteredLoans;
+    let list = filteredLoans;
     if (frequencyFilter === 'Diaria') {
-      return filteredLoans.filter(loan => 
-        !(loan as any)._isNewClient && 
+      list = list.filter(loan =>
+        !(loan as any)._isNewClient &&
         (loan.frequency === Frequency.DAILY || loan.frequency === Frequency.DAILY_MF || loan.frequency === 'Diaria' as any)
       );
+    } else if (frequencyFilter !== 'all') {
+      list = list.filter(loan => (loan as any)._isNewClient ? false : loan.frequency === frequencyFilter);
     }
-    return filteredLoans.filter(loan => (loan as any)._isNewClient ? false : loan.frequency === frequencyFilter);
-  }, [filteredLoans, frequencyFilter]);
+
+    if (minDaysFilterNum !== null) {
+      const nowMid = new Date();
+      nowMid.setHours(0, 0, 0, 0);
+      const nowMidMs = nowMid.getTime();
+
+      const getDaysWithoutPay = (loan: Loan): number => {
+        const mapped = lastPaymentDaysByClientMap.get(loan.clientId);
+        if (mapped !== undefined) return mapped;
+        // Si nunca pagó aún, contar días desde la creación del préstamo
+        const created = new Date(loan.createdAt);
+        created.setHours(0, 0, 0, 0);
+        if (!Number.isFinite(created.getTime())) return 99999;
+        return Math.max(0, Math.round((nowMidMs - created.getTime()) / (1000 * 60 * 60 * 24)));
+      };
+
+      list = list
+        .filter(loan =>
+          !(loan as any)._isNewClient &&
+          ((loan as any)._consolidatedBalance ?? 0) > 0.01 &&
+          getDaysWithoutPay(loan) >= minDaysFilterNum
+        )
+        .sort((a, b) => getDaysWithoutPay(a) - getDaysWithoutPay(b));
+    }
+
+    return list;
+  }, [filteredLoans, frequencyFilter, minDaysFilterNum, lastPaymentDaysByClientMap]);
 
   // PAGINATED DATA
   const paginatedLoans = useMemo(() => {
@@ -1293,37 +1355,69 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
         </div>
       </div>
 
-      {/* FILTROS POR FRECUENCIA - solo en Gestión */}
+      {/* FILTROS POR FRECUENCIA + FILTRO FIJO DE DÍAS SIN PAGAR - solo en Gestión */}
       {viewMode === 'gestion' && (
-        <div className="bg-white p-1.5 md:p-2 rounded-md border border-slate-100 shadow-sm grid grid-cols-5 gap-1 md:gap-2">
-          {([
-            { key: 'all',              label: ((t as any).loans?.filters || {}).all,          active: 'bg-slate-900 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-slate-50' },
-            { key: 'Diaria',           label: ((t as any).loans?.filters || {}).daily,        active: 'bg-amber-500 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-amber-50 hover:text-amber-600' },
-            { key: Frequency.WEEKLY,    label: ((t as any).loans?.filters || {}).weekly,       active: 'bg-violet-600 text-white shadow-lg',  idle: 'text-slate-500 hover:bg-violet-50 hover:text-violet-600' },
-            { key: Frequency.BIWEEKLY,  label: ((t as any).loans?.filters || {}).biweekly,     active: 'bg-blue-600 text-white shadow-lg',    idle: 'text-slate-500 hover:bg-blue-50 hover:text-blue-600' },
-            { key: Frequency.MONTHLY,   label: ((t as any).loans?.filters || {}).monthly,      active: 'bg-slate-600 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-slate-50 hover:text-slate-600' },
-          ] as const).map(tab => {
-            const count =
-              tab.key === 'all'
-                ? filteredLoans.filter(l => !(l as any)._isNewClient).length
-                : tab.key === 'Diaria'
-                  ? filteredLoans.filter(l => !(l as any)._isNewClient && (l.frequency === Frequency.DAILY || l.frequency === Frequency.DAILY_MF || l.frequency === 'Diaria' as any)).length
-                  : filteredLoans.filter(l => !(l as any)._isNewClient && l.frequency === tab.key).length;
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setFrequencyFilter(tab.key as any)}
-                className={`py-2 md:py-2.5 px-1 rounded-md font-black uppercase transition-all flex flex-col items-center justify-center gap-1 ${frequencyFilter === tab.key ? tab.active : tab.idle}`}
-              >
-                <span className="text-[8px] sm:text-[10px] tracking-tight sm:tracking-widest leading-none truncate max-w-full">
-                  {tab.label}
+        <div className="space-y-2">
+          <div className="bg-white p-1.5 md:p-2 rounded-md border border-slate-100 shadow-sm grid grid-cols-5 gap-1 md:gap-2">
+            {([
+              { key: 'all',              label: ((t as any).loans?.filters || {}).all,          active: 'bg-slate-900 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-slate-50' },
+              { key: 'Diaria',           label: ((t as any).loans?.filters || {}).daily,        active: 'bg-amber-500 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-amber-50 hover:text-amber-600' },
+              { key: Frequency.WEEKLY,    label: ((t as any).loans?.filters || {}).weekly,       active: 'bg-violet-600 text-white shadow-lg',  idle: 'text-slate-500 hover:bg-violet-50 hover:text-violet-600' },
+              { key: Frequency.BIWEEKLY,  label: ((t as any).loans?.filters || {}).biweekly,     active: 'bg-blue-600 text-white shadow-lg',    idle: 'text-slate-500 hover:bg-blue-50 hover:text-blue-600' },
+              { key: Frequency.MONTHLY,   label: ((t as any).loans?.filters || {}).monthly,      active: 'bg-slate-600 text-white shadow-lg',   idle: 'text-slate-500 hover:bg-slate-50 hover:text-slate-600' },
+            ] as const).map(tab => {
+              const count =
+                tab.key === 'all'
+                  ? filteredLoans.filter(l => !(l as any)._isNewClient).length
+                  : tab.key === 'Diaria'
+                    ? filteredLoans.filter(l => !(l as any)._isNewClient && (l.frequency === Frequency.DAILY || l.frequency === Frequency.DAILY_MF || l.frequency === 'Diaria' as any)).length
+                    : filteredLoans.filter(l => !(l as any)._isNewClient && l.frequency === tab.key).length;
+              return (
+                <button
+                  key={tab.key}
+                  onClick={() => setFrequencyFilter(tab.key as any)}
+                  className={`py-2 md:py-2.5 px-1 rounded-md font-black uppercase transition-all flex flex-col items-center justify-center gap-1 ${frequencyFilter === tab.key ? tab.active : tab.idle}`}
+                >
+                  <span className="text-[8px] sm:text-[10px] tracking-tight sm:tracking-widest leading-none truncate max-w-full">
+                    {tab.label}
+                  </span>
+                  <span className={`text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full leading-none font-mono ${frequencyFilter === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Barra fija de filtro por días desde el último pago */}
+          <div className="bg-slate-900 text-white px-3 py-2 rounded-md border border-rose-500/40 shadow-lg flex items-center justify-center gap-2.5 flex-wrap">
+            <span className="text-[9px] md:text-[10px] font-black uppercase tracking-wider text-rose-300">
+              Días sin pagar:
+            </span>
+            <FastInput
+              type="number"
+              min="0"
+              placeholder=""
+              value={minDaysSinceLastPay}
+              onChange={(e) => setMinDaysSinceLastPay(e.target.value)}
+              style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
+              className="w-24 px-2.5 py-1.5 bg-white text-slate-900 placeholder:text-slate-400 border border-rose-400 rounded-md text-xs font-black font-mono text-center shadow-sm focus:outline-none focus:ring-2 focus:ring-rose-400"
+            />
+            {minDaysFilterNum !== null && (
+              <>
+                <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 font-mono">
+                  {frequencyFilteredLoans.length} clientes
                 </span>
-                <span className={`text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full leading-none font-mono ${frequencyFilter === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+                <button
+                  type="button"
+                  onClick={() => setMinDaysSinceLastPay('')}
+                  className="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded text-[9px] font-black uppercase tracking-wider shrink-0"
+                >
+                  Limpiar
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
