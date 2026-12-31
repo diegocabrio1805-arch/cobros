@@ -1394,7 +1394,7 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
           {/* Barra fija de filtro por días desde el último pago */}
           <div className="bg-slate-900 text-white px-3 py-2 rounded-md border border-rose-500/40 shadow-lg flex items-center justify-center gap-2.5 flex-wrap">
             <span className="text-[9px] md:text-[10px] font-black uppercase tracking-wider text-rose-300">
-              Días sin pagar:
+              Filtrar por días sin pagar:
             </span>
             <FastInput
               type="number"
