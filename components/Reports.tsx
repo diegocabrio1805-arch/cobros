@@ -463,8 +463,23 @@ const Reports: React.FC<ReportsProps> = ({ state, settings, updateClient }) => {
                   iconAnchor: [16, 16]
                });
 
+               const devilPopup = document.createElement('div');
+               devilPopup.style.cssText = 'text-align: center;';
+               const devilTitle = document.createElement('h3');
+               devilTitle.style.cssText = 'margin: 0; color: #ef4444; font-weight: 900; font-size: 14px;';
+               devilTitle.textContent = 'Inactividad Detectada';
+               const devilTime = document.createElement('p');
+               devilTime.style.cssText = 'font-size: 12px; margin: 5px 0;';
+               devilTime.textContent = timeDiffText;
+               const devilClient = document.createElement('p');
+               devilClient.style.cssText = 'font-size: 10px;';
+               devilClient.textContent = client?.name || '';
+               devilPopup.appendChild(devilTitle);
+               devilPopup.appendChild(devilTime);
+               devilPopup.appendChild(devilClient);
+
                L.marker([lat, lng], { icon: devilIcon })
-                  .bindPopup(`<div style="text-align: center;"><h3 style="margin: 0; color: #ef4444; font-weight: 900; font-size: 14px;">Inactividad Detectada</h3><p style="font-size: 12px; margin: 5px 0;">${timeDiffText}</p><p style="font-size: 10px;">${client?.name}</p></div>`)
+                  .bindPopup(devilPopup)
                   .addTo(layerGroup.current);
             } else {
                // Enhanced Markers for Google Maps look

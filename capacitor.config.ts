@@ -12,7 +12,7 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
     url: 'https://diegocabrio1805-arch.github.io/cobros/',
-    cleartext: true
+    cleartext: false
   },
   plugins: {
     SplashScreen: {

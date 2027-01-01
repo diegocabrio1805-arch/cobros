@@ -71,13 +71,15 @@
               '<p style="color:#94a3b8; margin-bottom:20px; font-size:14px; max-width:300px;">La app detectó un problema técnico. Pulsa abajo para resetearla.</p>' +
               '<div style="background:#1e293b; padding:15px; border-radius:12px; border:1px solid #334155; width:100%; max-width:400px; margin-bottom:20px; text-align:left;">' +
                 '<p style="color:#ef4444; font-size:10px; font-weight:bold; text-transform:uppercase; margin:0 0 5px 0;">Error:</p>' +
-                '<pre style="font-size:10px; color:#cbd5e1; margin:0; white-space:pre-wrap; word-break:break-all; max-height:200px; overflow:auto;">' + msg + '</pre>' +
+                '<pre id="error-trap-msg" style="font-size:10px; color:#cbd5e1; margin:0; white-space:pre-wrap; word-break:break-all; max-height:200px; overflow:auto;"></pre>' +
               '</div>' +
               '<button onclick="localStorage.clear(); sessionStorage.clear(); window.location.reload(true);" ' +
                 'style="background:linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); color:white; padding:18px 36px; border-radius:20px; font-weight:bold; border:none; cursor:pointer; box-shadow:0 10px 20px -5px rgba(59,130,246,0.6); font-size:15px;">' +
                 'REPARAR AHORA' +
               '</button>' +
             '</div>';
+          var preEl = document.getElementById('error-trap-msg');
+          if (preEl) preEl.textContent = String(msg || 'Error desconocido');
         }
       };
 
