@@ -563,6 +563,13 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
     const printWin = window.open('', '_blank');
     if (!printWin) return;
 
+    const escapeHtml = (v: unknown) =>
+      String(v ?? '---')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     const tableRows = (Array.isArray(filteredLoans) ? filteredLoans : []).map(loan => {
       const client = (Array.isArray(state.clients) ? state.clients : []).find(c => c.id === loan.clientId);
       const totalPaid = (loan as any)._consolidatedPaid;
@@ -570,12 +577,12 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
       const balance = (loan as any)._consolidatedBalance;
       return `
         <tr>
-          <td style="border: 1px solid #ddd; padding: 8px;">${client?.name || '---'}</td>
-          <td style="border: 1px solid #ddd; padding: 8px;">${client?.phone || '---'}</td>
-          <td style="border: 1px solid #ddd; padding: 8px;">${client?.address || '---'}</td>
-          <td style="border: 1px solid #ddd; padding: 8px; text-align: center; color: red; font-weight: bold;">${mora}</td>
-          <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">${formatCurrency(loan.installmentValue, state.settings)}</td>
-          <td style="border: 1px solid #ddd; padding: 8px; text-align: right; font-weight: bold;">${formatCurrency(balance, state.settings)}</td>
+          <td style="border: 1px solid #ddd; padding: 8px;">${escapeHtml(client?.name || '---')}</td>
+          <td style="border: 1px solid #ddd; padding: 8px;">${escapeHtml(client?.phone || '---')}</td>
+          <td style="border: 1px solid #ddd; padding: 8px;">${escapeHtml(client?.address || '---')}</td>
+          <td style="border: 1px solid #ddd; padding: 8px; text-align: center; color: red; font-weight: bold;">${escapeHtml(mora)}</td>
+          <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">${escapeHtml(formatCurrency(loan.installmentValue, state.settings))}</td>
+          <td style="border: 1px solid #ddd; padding: 8px; text-align: right; font-weight: bold;">${escapeHtml(formatCurrency(balance, state.settings))}</td>
         </tr>
       `;
     }).join('');

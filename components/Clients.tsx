@@ -2262,8 +2262,14 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
       }, settingsToUse);
 
       const printWin = window.open('', '_blank', 'width=400,height=600');
-      printWin?.document.write(`<html><body style="font-family:monospace;white-space:pre-wrap;padding:20px;font-size:12px;">${receiptText}</body></html>`);
-      printWin?.print();
+      if (printWin) {
+        const pre = printWin.document.createElement('pre');
+        pre.style.cssText = 'font-family:monospace;white-space:pre-wrap;padding:20px;font-size:12px;margin:0;';
+        pre.textContent = receiptText;
+        printWin.document.body.innerHTML = '';
+        printWin.document.body.appendChild(pre);
+        printWin.print();
+      }
 
       const phone = (clientInLegajo.phone || '').replace(/\D/g, '');
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent("registro")}`, '_blank');

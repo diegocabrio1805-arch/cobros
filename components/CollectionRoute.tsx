@@ -378,8 +378,11 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
   const triggerPrintTicket = (receiptText: string) => {
     const printWin = window.open('', '_blank', 'width=400,height=600');
     if (printWin) {
-      printWin.document.write(`<html><body style="font-family:monospace;white-space:pre-wrap;padding:20px;font-size:12px;">${receiptText}</body></html>`);
-      printWin.document.close();
+      const pre = printWin.document.createElement('pre');
+      pre.style.cssText = 'font-family:monospace;white-space:pre-wrap;padding:20px;font-size:12px;margin:0;';
+      pre.textContent = receiptText;
+      printWin.document.body.innerHTML = '';
+      printWin.document.body.appendChild(pre);
       printWin.focus();
       printWin.print();
       printWin.close();
