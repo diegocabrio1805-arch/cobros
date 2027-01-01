@@ -18,15 +18,23 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file('my-release-key.jks')
-            storePassword System.getenv("SIGNING_STORE_PASSWORD") ?: 'password123'
-            keyAlias System.getenv("SIGNING_KEY_ALIAS") ?: 'my-key-alias'
-            keyPassword System.getenv("SIGNING_KEY_PASSWORD") ?: 'password123'
+            def ksFile = file('my-release-key.jks')
+            def ksStorePass = System.getenv("SIGNING_STORE_PASSWORD")
+            def ksKeyAlias = System.getenv("SIGNING_KEY_ALIAS")
+            def ksKeyPass = System.getenv("SIGNING_KEY_PASSWORD")
+            if (ksFile.exists() && ksStorePass && ksKeyAlias && ksKeyPass) {
+                storeFile ksFile
+                storePassword ksStorePass
+                keyAlias ksKeyAlias
+                keyPassword ksKeyPass
+            }
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
             // Capacitor/Cordova plugins (Geolocation, BluetoothSerial, Share, Filesystem) usan reflexión Java.
             // minifyEnabled true sin reglas rompia el AAB de Play Store al registrar pagos (crash nativo).
             minifyEnabled false

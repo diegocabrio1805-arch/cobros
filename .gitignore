@@ -93,3 +93,8 @@ App.tsx.*
 scratch/
 android/test_dns_*.js
 scripts/auto_restore_balances.js
+
+# Llaves de firma Android (respaldadas fuera del repo y en GitHub Secrets)
+*.jks
+*.keystore
+android/app/my-release-key.jks
