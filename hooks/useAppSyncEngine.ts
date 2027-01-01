@@ -215,9 +215,17 @@ export const useAppSyncEngine = (
                 prevPassword !== nextPassword
               );
 
+              const prevCredVer = prev.currentUser.credentialsVersion ?? (prev.currentUser as any).credentials_version;
+              const nextCredVer = refreshedCurrentUser.credentialsVersion ?? (refreshedCurrentUser as any).credentials_version;
+              const credentialsVersionChanged = !!(
+                typeof prevCredVer === 'number' &&
+                typeof nextCredVer === 'number' &&
+                nextCredVer !== prevCredVer
+              );
+
               if (refreshedCurrentUser.blocked === true) {
                 forceLogoutReason = 'Tu cuenta ha sido bloqueada por el administrador.';
-              } else if (usernameChanged || passwordChanged) {
+              } else if (usernameChanged || passwordChanged || credentialsVersionChanged) {
                 forceLogoutReason = 'Tu usuario o contraseña fueron modificados. Vuelve a iniciar sesión.';
               }
             }
@@ -237,6 +245,7 @@ export const useAppSyncEngine = (
               expiryDate: refreshedCurrentUser.expiryDate ?? (refreshedCurrentUser as any).expiry_date ?? prev.currentUser.expiryDate,
               name: refreshedCurrentUser.name ?? prev.currentUser.name,
               username: refreshedCurrentUser.username ?? prev.currentUser.username,
+              credentialsVersion: refreshedCurrentUser.credentialsVersion ?? (refreshedCurrentUser as any).credentials_version ?? prev.currentUser.credentialsVersion,
             };
             updatedState.currentUser = mappedUser;
           }

@@ -191,8 +191,8 @@ export const useAppActions = (
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
           const oldUser = state.users.find(u => u.id === updatedUser.id);
-          const usernameChanged = oldUser && oldUser.username !== updatedUser.username;
-          const passwordChanged = oldUser && oldUser.password !== updatedUser.password;
+          const usernameChanged = !!(oldUser && oldUser.username !== updatedUser.username);
+          const passwordChanged = !!(typeof updatedUser.password === 'string' && updatedUser.password.length > 0 && oldUser?.password !== updatedUser.password);
 
           if (usernameChanged || passwordChanged) {
             const payload: any = { userId: updatedUser.id };

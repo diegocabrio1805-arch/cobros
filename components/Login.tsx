@@ -139,10 +139,10 @@ const Login: React.FC<LoginProps> = ({ onLogin, users, onGenerateManager, onSync
           return;
         }
 
-        // Fetch corresponding application profile to verify active/blocked status
+        // Fetch corresponding application profile to verify active/blocked status (sin descargar password/password_hash)
         const { data: profileData } = await supabase
           .from('profiles')
-          .select('*')
+          .select('id, name, username, role, blocked, expiry_date, managed_by, profile_pic, home_pic, home_location, requires_location, pay_config, watch_expires_at, deleted_at, credentials_version')
           .eq('id', authData.user.id)
           .single();
 
@@ -157,12 +157,11 @@ const Login: React.FC<LoginProps> = ({ onLogin, users, onGenerateManager, onSync
             try { await supabase.auth.signOut({ scope: 'local' }); } catch(e){}
             return;
           }
-          // Map snake_case DB fields to camelCase frontend fields
+          // Map snake_case DB fields to camelCase frontend fields (sin guardar password en el navegador)
           const mappedProfile: User = {
             id: profileData.id,
             name: profileData.name,
             username: profileData.username,
-            password: profileData.password,
             role: profileData.role as Role,
             blocked: profileData.blocked,
             expiryDate: profileData.expiry_date,
@@ -172,9 +171,10 @@ const Login: React.FC<LoginProps> = ({ onLogin, users, onGenerateManager, onSync
             homeLocation: profileData.home_location,
             requiresLocation: profileData.requires_location,
             payConfig: profileData.pay_config || undefined,
-            hideReports: !!(profileData.pay_config?.hideReports ?? profileData.hide_reports),
-            hideQuickAddClient: !!(profileData.pay_config?.hideQuickAddClient ?? profileData.hide_quick_add_client),
+            hideReports: !!(profileData.pay_config?.hideReports ?? (profileData as any).hide_reports),
+            hideQuickAddClient: !!(profileData.pay_config?.hideQuickAddClient ?? (profileData as any).hide_quick_add_client),
             deletedAt: profileData.deleted_at,
+            credentialsVersion: profileData.credentials_version,
           };
           if (mappedProfile.role === Role.COLLECTOR && mappedProfile.managedBy) {
             try {

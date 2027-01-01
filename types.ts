@@ -134,6 +134,7 @@ export interface User {
   hideQuickAddClient?: boolean; // Si está activado en un Gerente, oculta el botón rápido "+ AGREGAR CLIENTE" para ese gerente y sus cobradores
   deletedAt?: string; // Soft delete timestamp para ocular gerentes eliminados
     watchExpiresAt?: string; // Fecha y hora (ISO) hasta donde est vigilado este usuario
+  credentialsVersion?: number; // Se incrementa automáticamente en servidor al cambiar usuario/clave
   payConfig?: PayConfig; // Configuración de sueldo o comisión
 }
 

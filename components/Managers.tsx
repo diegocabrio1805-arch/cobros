@@ -424,7 +424,7 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[8px] font-black text-slate-700 uppercase ml-1">Pin Acceso</label>
-                        <FastInput required type="text" value={collectorForm.password} onChange={e => setCollectorForm({ ...collectorForm, password: e.target.value })} className="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl font-black text-blue-800 outline-none focus:ring-2 focus:ring-blue-500 shadow-inner" />
+                        <FastInput type="text" placeholder="Dejar en blanco para no cambiar" value={collectorForm.password} onChange={e => setCollectorForm({ ...collectorForm, password: e.target.value })} className="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl font-black text-blue-800 outline-none focus:ring-2 focus:ring-blue-500 shadow-inner" />
                       </div>
                     </div>
                     <div className="space-y-1.5">
@@ -610,7 +610,7 @@ const Managers: React.FC<ManagersProps> = ({ state, onAddUser, onUpdateUser, onD
                   </div>
                   <div>
                     <label className="block text-[8px] md:text-[10px] font-black text-slate-800 uppercase tracking-widest mb-1.5 ml-1">Contraseña</label>
-                    <FastInput required type="text" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full px-5 py-3.5 bg-slate-50 border border-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-black text-indigo-900 shadow-inner text-xs" />
+                    <FastInput required={!editingUserId} type="text" placeholder={editingUserId ? "Dejar en blanco para no cambiar" : "Contraseña"} value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full px-5 py-3.5 bg-slate-50 border border-slate-400 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-black text-indigo-900 shadow-inner text-xs" />
                   </div>
                 </div>
 

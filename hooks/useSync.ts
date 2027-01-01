@@ -507,7 +507,7 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             let paidLoansQuery: any = supabase.from('loans').select(PAID_LOAN_SELECT_FIELDS).eq('status', 'Pagado').order('updated_at', { ascending: true });
             let paymentsQuery: any = supabase.from('payments').select('*').order('updated_at', { ascending: true });
             let logsQuery: any = supabase.from('collection_logs').select('*').order('updated_at', { ascending: true });
-            let profilesQuery = supabase.from('profiles').select('*').order('updated_at', { ascending: true });
+            let profilesQuery = supabase.from('profiles').select('id, name, username, role, blocked, expiry_date, managed_by, profile_pic, home_pic, home_location, requires_location, pay_config, watch_expires_at, deleted_at, updated_at, credentials_version').order('updated_at', { ascending: true });
             let settingsQuery = supabase.from('branch_settings').select('*').order('updated_at', { ascending: true });
 
             if (currentUser && currentUser.role === 'Cobrador') {
@@ -811,7 +811,7 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             const expenses = await asyncMapInChunks(expensesResult.data || [], 500, mapExpenseRow);
             const isolatedExpenses = await asyncMapInChunks(isolatedExpensesResult.data || [], 500, mapIsolatedExpenseRow);
               console.log('[DEBUG] Profiles raw from Supabase:', profilesResult.data?.map(p => ({id: p.id, watch: p.watch_expires_at})));
-            const users = await asyncMapInChunks(profilesResult.data || [], 50, (u: any) => ({ ...u, expiryDate: u.expiry_date, managedBy: u.managed_by, requiresLocation: u.requires_location, payConfig: u.pay_config, hideReports: !!(u.pay_config?.hideReports ?? u.hide_reports), hideQuickAddClient: !!(u.pay_config?.hideQuickAddClient ?? u.hide_quick_add_client), watchExpiresAt: u.watch_expires_at })) as unknown as User[];
+            const users = await asyncMapInChunks(profilesResult.data || [], 50, (u: any) => ({ ...u, expiryDate: u.expiry_date, managedBy: u.managed_by, requiresLocation: u.requires_location, payConfig: u.pay_config, hideReports: !!(u.pay_config?.hideReports ?? u.hide_reports), hideQuickAddClient: !!(u.pay_config?.hideQuickAddClient ?? u.hide_quick_add_client), watchExpiresAt: u.watch_expires_at, credentialsVersion: u.credentials_version })) as unknown as User[];
             
             const branchSettings = (settingsResult.data || []).reduce((acc: any, s: any) => {
                 acc[s.id] = s.settings;
@@ -942,7 +942,8 @@ export const useSync = (onDataUpdated?: (newData: Partial<AppState>, isFullSync?
             // AGRUPAR OPERACIONES POR TABLA Y TIPO PARA ENVÍO EN LOTE
             const batches: Record<string, { items: any[], table: string, isDelete: boolean, mapper: (d: any) => any }> = {
                 'ADD_PROFILE': { items: [], table: 'profiles', isDelete: false, mapper: (d) => ({
-                    id: d.id, name: d.name, username: d.username, password: d.password,
+                    id: d.id, name: d.name, username: d.username,
+                    ...(typeof d.password === 'string' && d.password.length > 0 ? { password: d.password } : {}),
                     role: d.role, blocked: d.blocked, expiry_date: d.expiryDate || null,
                     managed_by: d.managedBy || null, profile_pic: d.profilePic, watch_expires_at: d.watchExpiresAt || null,
                     home_pic: d.homePic, home_location: d.homeLocation,
