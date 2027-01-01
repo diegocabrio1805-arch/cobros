@@ -5699,7 +5699,7 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
             <PrintableReceiptCard receipt={receipt || ''} settings={state.settings} cardRef={receiptCardRef} />
           </div>
         )}
-        {/* CONTENEDOR OCULTO PARA RESUMEN DE WHATSAPP */}
+        {/* CONTENEDOR OCULTO PARA RESUMEN DE WHATSAPP (ESTÉTICA TARJETA VIRTUAL BLANCA) */}
         {whatsappSummaryClient && (() => {
           const activeLoanDate = whatsappSummaryClient._metrics.activeLoan?.createdAt;
           const recentLogs = state.collectionLogs
@@ -5713,99 +5713,161 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
           
           const numCols = Math.min(Math.ceil(recentLogs.length / 11) || 1, 5);
-          const containerWidth = 380 + (numCols - 1) * 220;
+          const containerWidth = Math.max(540, 120 + numCols * 360);
 
           return (
-            <div id="whatsapp-summary-capture" style={{ position: 'fixed', left: '-5000px', top: '0', opacity: '0', pointerEvents: 'none', zIndex: -1, background: '#1e293b', width: `${containerWidth}px`, padding: '16px', borderRadius: '12px' }}>
-              <div className="bg-slate-900 border border-slate-700 rounded-xl p-5 shadow-2xl relative overflow-hidden">
-              {/* Header */}
-              <div className="flex justify-between items-start mb-4 relative z-10">
-                <div>
-                  <h2 className="text-white font-black text-lg leading-tight uppercase">{whatsappSummaryClient.name}</h2>
-                  <p className="text-slate-400 text-[10px] font-bold mt-1 uppercase tracking-widest">{state.settings.companyName || 'ANEXO COBROS'}</p>
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                  <div className="bg-blue-500/20 text-blue-400 px-2 py-1 rounded border border-blue-500/30 text-[9px] font-black uppercase">
-                    RESUMEN
-                  </div>
-                  <div className="text-[7px] text-slate-400 font-bold uppercase text-right mt-1 leading-tight">
-                    Habilitado<br/>
-                    <span className="text-[18px] text-emerald-400 font-black font-mono tracking-tight">
-                      {formatCurrency(whatsappSummaryClient._metrics.activeLoan?.totalAmount || 0, state.settings)}
-                    </span>
-                  </div>
-                </div>
+            <div
+              id="whatsapp-summary-capture"
+              style={{
+                position: 'fixed',
+                left: '-5000px',
+                top: '0',
+                opacity: '0',
+                pointerEvents: 'none',
+                zIndex: -1,
+                background: '#ffffff',
+                width: `${containerWidth}px`,
+                padding: '18px 14px 14px 14px',
+                fontFamily: 'Arial, Helvetica, sans-serif',
+                color: '#111827',
+                boxSizing: 'border-box'
+              }}
+            >
+              {/* Título superior centrado */}
+              <div style={{ textAlign: 'center', fontWeight: 900, fontSize: '18px', letterSpacing: '1px', color: '#111827', marginBottom: '12px', textTransform: 'uppercase' }}>
+                TARJETA VIRTUAL
               </div>
 
-              {/* Stats Grid */}
-              <div className="grid grid-cols-2 gap-3 mb-5 relative z-10">
-                <div className="bg-slate-800/50 p-3 rounded-lg border border-slate-700">
-                  <p className="text-[9px] text-slate-400 font-bold uppercase mb-1">Saldo Actual</p>
-                  <p className="text-white font-mono font-bold text-base">{formatCurrency(whatsappSummaryClient._metrics.balance, state.settings)}</p>
-                </div>
-                <div className="bg-slate-800/50 rounded-lg border border-slate-700 flex divide-x divide-slate-700">
-                  <div className="flex-1 p-3">
-                    <p className="text-[9px] text-slate-400 font-bold uppercase mb-1">Atraso</p>
-                    <p className={`font-mono font-bold text-base ${whatsappSummaryClient._metrics.daysOverdue > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                      {whatsappSummaryClient._metrics.daysOverdue > 0 ? `${whatsappSummaryClient._metrics.daysOverdue} d` : 'AL DÍA'}
+              {/* Marco principal blanco con borde negro grueso */}
+              <div style={{ background: '#ffffff', border: '2.5px solid #111827', borderRadius: '14px', padding: '18px 16px 14px 16px', boxSizing: 'border-box' }}>
+                {/* Header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '16px' }}>
+                  <div style={{ width: '130px', flexShrink: 0 }} />
+                  <div style={{ flex: 1, textAlign: 'center' }}>
+                    <h2 style={{ margin: 0, color: '#000000', fontWeight: 900, fontSize: '23px', lineHeight: 1.15, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      {state.settings.companyName || 'ANEXO COBRANZA'}
+                    </h2>
+                    <p style={{ margin: '6px 0 0 0', color: '#111827', fontWeight: 800, fontSize: '15px', lineHeight: 1.2, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                      {whatsappSummaryClient.name}
                     </p>
                   </div>
-                  <div className="flex-1 p-3">
-                    <p className="text-[9px] text-slate-400 font-bold uppercase mb-1">Cuota</p>
-                    <p className="font-mono font-bold text-base text-blue-400">
-                      {whatsappSummaryClient._metrics.installmentsStr ? whatsappSummaryClient._metrics.installmentsStr.replace('.', ',') : '---'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Recent History */}
-              <div className="relative z-10">
-                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mb-2 px-1 border-b border-slate-700 pb-1">Últimos Pagos</p>
-                <div className="flex gap-3">
-                  {recentLogs.length === 0 ? (
-                    <p className="text-[9px] text-slate-500 font-mono text-center py-2 italic w-full">Sin pagos recientes</p>
-                  ) : (() => {
-                    const chunks = [];
-                    for (let i = 0; i < recentLogs.length; i += 11) {
-                      chunks.push(recentLogs.slice(i, i + 11));
-                    }
-                    return chunks.map((chunk, colIdx) => (
-                      <div key={colIdx} className="flex-1 flex flex-col gap-1.5">
-                        {chunk.map((log, rowIdx) => {
-                          const dateObj = new Date(log.date);
-                          const formattedDate = dateObj.toLocaleDateString(state.settings.language || 'es-ES', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).replace(',', '');
-                          const globalIdx = colIdx * 11 + rowIdx;
-                          const paymentNumber = recentLogs.length - globalIdx; // numbering chronologically (oldest is 1)
-                          const formattedAmount = log.amount.toLocaleString(state.settings.numberFormat === 'comma' ? 'en-US' : 'de-DE');
-                          return (
-                            <div key={rowIdx} className="flex justify-between items-center bg-slate-800/30 px-3 py-3 rounded text-xs">
-                              <span className="text-slate-300 font-mono capitalize mr-2 leading-none mt-0.5"><span className="text-emerald-400 font-bold mr-1.5 text-sm">{paymentNumber}.</span>{formattedDate}</span>
-                              <span className="text-emerald-400 font-mono font-bold shrink-0 leading-none mt-0.5 text-base">{formattedAmount}</span>
-                            </div>
-                          );
-                        })}
+                  <div style={{ width: '130px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
+                    <div style={{ background: '#1d4ed8', color: '#ffffff', padding: '5px 12px', borderRadius: '6px', fontSize: '10px', fontWeight: 900, letterSpacing: '0.8px', textTransform: 'uppercase' }}>
+                      RESUMEN
+                    </div>
+                    <div style={{ textAlign: 'right', lineHeight: 1.15 }}>
+                      <div style={{ fontSize: '9px', fontWeight: 800, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                        HABILITADO
                       </div>
-                    ));
-                  })()}
+                      <div style={{ fontSize: '15px', fontWeight: 900, color: '#1d4ed8', fontFamily: 'Consolas, "Courier New", monospace', marginTop: '2px' }}>
+                        {formatCurrency(whatsappSummaryClient._metrics.activeLoan?.totalAmount || 0, state.settings)}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              {/* Footer */}
-              <div className="mt-5 pt-3 border-t border-slate-800 flex justify-between items-center relative z-10">
-                <span className="text-base text-blue-400 font-black uppercase">V. CUOTA: {formatCurrency(whatsappSummaryClient._metrics.activeLoan?.installmentValue || 0, state.settings)}</span>
-                <span className="text-[8px] text-slate-500">{new Date().toLocaleString()}</span>
+                {/* Stats Grid: 3 cajas con borde negro */}
+                <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
+                  <div style={{ flex: 1.25, border: '1.8px solid #111827', borderRadius: '10px', padding: '10px 8px', textAlign: 'center', background: '#ffffff' }}>
+                    <div style={{ fontSize: '9px', fontWeight: 800, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>
+                      SALDO ACTUAL
+                    </div>
+                    <div style={{ fontSize: '19px', fontWeight: 900, color: '#000000', fontFamily: 'Consolas, "Courier New", monospace', lineHeight: 1.1 }}>
+                      {formatCurrency(whatsappSummaryClient._metrics.balance, state.settings)}
+                    </div>
+                  </div>
+
+                  <div style={{ flex: 1, border: '1.8px solid #111827', borderRadius: '10px', padding: '10px 8px', textAlign: 'center', background: '#ffffff' }}>
+                    <div style={{ fontSize: '9px', fontWeight: 800, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>
+                      ATRASO
+                    </div>
+                    <div style={{ fontSize: '19px', fontWeight: 900, color: whatsappSummaryClient._metrics.daysOverdue > 0 ? '#dc2626' : '#16a34a', fontFamily: 'Consolas, "Courier New", monospace', lineHeight: 1.1 }}>
+                      {whatsappSummaryClient._metrics.daysOverdue > 0 ? `${whatsappSummaryClient._metrics.daysOverdue} d` : 'AL DÍA'}
+                    </div>
+                  </div>
+
+                  <div style={{ flex: 1, border: '1.8px solid #111827', borderRadius: '10px', padding: '10px 8px', textAlign: 'center', background: '#ffffff' }}>
+                    <div style={{ fontSize: '9px', fontWeight: 800, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>
+                      CUOTA
+                    </div>
+                    <div style={{ fontSize: '19px', fontWeight: 900, color: '#1d4ed8', fontFamily: 'Consolas, "Courier New", monospace', lineHeight: 1.1 }}>
+                      {whatsappSummaryClient._metrics.installmentsStr ? whatsappSummaryClient._metrics.installmentsStr.replace('.', ',') : '---'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Recent History */}
+                <div>
+                  <div style={{ fontSize: '10px', fontWeight: 900, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.7px', marginBottom: '8px', paddingLeft: '2px' }}>
+                    ÚLTIMOS PAGOS
+                  </div>
+                  <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+                    {recentLogs.length === 0 ? (
+                      <p style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace', textAlign: 'center', padding: '12px 0', fontStyle: 'italic', width: '100%', margin: 0, border: '1.5px solid #111827', borderRadius: '6px' }}>
+                        Sin pagos recientes
+                      </p>
+                    ) : (() => {
+                      const chunks = [];
+                      for (let i = 0; i < recentLogs.length; i += 11) {
+                        chunks.push(recentLogs.slice(i, i + 11));
+                      }
+                      return chunks.map((chunk, colIdx) => (
+                        <div key={colIdx} style={{ flex: 1, border: '1.8px solid #111827', background: '#ffffff', overflow: 'hidden' }}>
+                          {chunk.map((log, rowIdx) => {
+                            const dateObj = new Date(log.date);
+                            const rawDate = dateObj.toLocaleDateString(state.settings.language || 'es-ES', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).replace(',', '');
+                            const formattedDate = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
+                            const globalIdx = colIdx * 11 + rowIdx;
+                            const paymentNumber = recentLogs.length - globalIdx;
+                            const formattedAmount = log.amount.toLocaleString(state.settings.numberFormat === 'comma' ? 'en-US' : 'de-DE');
+                            return (
+                              <div
+                                key={rowIdx}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  padding: '9px 12px',
+                                  borderBottom: rowIdx < chunk.length - 1 ? '1.3px solid #111827' : 'none',
+                                  background: '#ffffff',
+                                  gap: '10px'
+                                }}
+                              >
+                                <span style={{ color: '#111827', fontFamily: 'Consolas, "Courier New", monospace', fontWeight: 700, lineHeight: 1.2, fontSize: '16px', whiteSpace: 'nowrap' }}>
+                                  <span style={{ color: '#1d4ed8', fontWeight: 900, marginRight: '6px', fontSize: '16.5px' }}>{paymentNumber}.</span>
+                                  {formattedDate}
+                                </span>
+                                <span style={{ color: '#1d4ed8', fontFamily: 'Consolas, "Courier New", monospace', fontWeight: 900, flexShrink: 0, lineHeight: 1.2, fontSize: '18px' }}>
+                                  {formattedAmount}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                </div>
+
+                {/* Footer */}
+                <div style={{ marginTop: '14px', paddingTop: '10px', borderTop: '1.5px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '13px', color: '#1d4ed8', fontWeight: 900, textTransform: 'uppercase', fontFamily: 'Consolas, "Courier New", monospace' }}>
+                    V. CUOTA: {formatCurrency(whatsappSummaryClient._metrics.activeLoan?.installmentValue || 0, state.settings)}
+                  </span>
+                  <span style={{ fontSize: '9px', color: '#475569', fontWeight: 700 }}>
+                    {new Date().toLocaleString()}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
           );
         })()}
 
         {/* MODAL DE TARJETA DIGITAL LISTA PARA ENVIAR (FOTO O PDF) */}
         {summaryCardModal && (
-          <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[1130] flex items-center justify-center p-4 animate-fadeIn">
+          <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[1300] flex items-start justify-center p-3 md:p-4 pt-6 md:pt-6 overflow-y-auto animate-fadeIn">
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 flex flex-col max-h-[92vh]">
-              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
                 <span className="text-[11px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
                   <i className="fa-solid fa-id-card text-emerald-600"></i> TARJETA DIGITAL LISTA
                 </span>
@@ -5818,24 +5880,24 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                 </button>
               </div>
 
-              <div className="p-4 overflow-y-auto flex-1 bg-slate-100/70 flex flex-col items-center">
-                <p className="text-xs font-black text-slate-700 uppercase text-center mb-3">
+              <div className="p-3 overflow-y-auto flex-1 bg-slate-100/70 flex flex-col items-center">
+                <p className="text-xs font-black text-slate-700 uppercase text-center mb-2">
                   {summaryCardModal.clientName}
                 </p>
-                <div className="w-full rounded-lg overflow-hidden shadow-md border border-slate-200 bg-slate-900">
+                <div className="w-full rounded-lg overflow-hidden shadow-md border border-slate-200 bg-white flex justify-center">
                   <img
                     src={summaryCardModal.base64Image}
                     alt={`Tarjeta de ${summaryCardModal.clientName}`}
-                    className="w-full h-auto block"
+                    className="w-auto max-w-full max-h-[52vh] h-auto object-contain block"
                   />
                 </div>
               </div>
 
-              <div className="p-4 bg-white border-t border-slate-100 space-y-2.5">
+              <div className="p-3 bg-white border-t border-slate-100 space-y-2 shrink-0">
                 <button
                   onClick={handleShareSummaryCardPhoto}
                   disabled={isExportingSummaryCard}
-                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-black uppercase text-xs tracking-wider rounded-lg shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-black uppercase text-xs tracking-wider rounded-lg shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-60"
                 >
                   {isExportingSummaryCard ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-camera"></i>}
                   ENVIAR FOTO DE TARJETA
@@ -5843,14 +5905,14 @@ const Clients: React.FC<ClientsProps> = ({ state, addClient, addLoan, updateClie
                 <button
                   onClick={handleShareSummaryCardPDF}
                   disabled={isExportingSummaryCard}
-                  className="w-full py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-black uppercase text-xs tracking-wider rounded-lg shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-black uppercase text-xs tracking-wider rounded-lg shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-60"
                 >
                   {isExportingSummaryCard ? <i className="fa-solid fa-spinner animate-spin"></i> : <i className="fa-solid fa-file-pdf"></i>}
                   ENVIAR TARJETA EN PDF
                 </button>
                 <button
                   onClick={() => setSummaryCardModal(null)}
-                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-black uppercase text-[11px] tracking-wider rounded-lg transition-all"
+                  className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-black uppercase text-[11px] tracking-wider rounded-lg transition-all"
                 >
                   FINALIZAR Y SALIR
                 </button>
