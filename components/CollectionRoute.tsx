@@ -550,9 +550,18 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
       // Add record via parent callback, omitting auto-sync to let onForceSync handle it efficiently
       addCollectionAttempt(log, true);
 
+      let syncPromise: Promise<void> = Promise.resolve();
       if (type === CollectionLogType.PAYMENT || type === CollectionLogType.NO_PAGO) {
         const syncMsg = currentLocation.lat === 0 ? "Registrando (Sin GPS)..." : "Registrando...";
-        if (onForceSync) onForceSync(true, syncMsg, false, true);
+        if (onForceSync) {
+          const rawSync = onForceSync(true, syncMsg, false, true).catch(() => {});
+          if (type === CollectionLogType.PAYMENT) {
+            syncPromise = Promise.race([
+              rawSync,
+              new Promise<void>(resolve => window.setTimeout(resolve, 3000))
+            ]);
+          }
+        }
       }
 
       const client = (Array.isArray(state.clients) ? state.clients : []).find(c => c.id === clientId);
@@ -598,11 +607,12 @@ const CollectionRoute: React.FC<CollectionRouteProps> = ({ state, addCollectionA
           printText(receiptText).catch(e => console.error("Auto print failed:", e));
         });
         
-        // WhatsApp optimizado: Retrasamos 1.5s para permitir que la impresora Bluetooth termine
-        // de transmitir su buffer antes de que la app pase a segundo plano.
-        setTimeout(() => {
+        // WhatsApp optimizado: espera al menos 1.5s (buffer Bluetooth / animación $)
+        // y confirmación de subida a Supabase (máx. 3s) antes de pasar la app a segundo plano.
+        const minBtDelay = new Promise<void>(resolve => window.setTimeout(resolve, 1500));
+        Promise.all([minBtDelay, syncPromise]).finally(() => {
           openWhatsApp(client.phone, 'registro', state.settings.country);
-        }, 1500);
+        });
       } else if (client && type === CollectionLogType.NO_PAGO) {
         const totalPaid = calculateTotalPaidFromLogs(loan, state.collectionLogs);
         const remainingBalance = Math.max(0, loan.totalAmount - totalPaid);

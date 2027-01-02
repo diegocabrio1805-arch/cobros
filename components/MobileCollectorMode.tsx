@@ -439,6 +439,14 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
         await addCollectionAttempt(log, true);
       }
 
+      let syncPromise: Promise<void> = Promise.resolve();
+      if (type === CollectionLogType.PAYMENT && onForceSync) {
+        syncPromise = Promise.race([
+          onForceSync(true, "Registrando...", false, true).catch(() => {}),
+          new Promise<void>(resolve => window.setTimeout(resolve, 3000))
+        ]);
+      }
+
       if (type === CollectionLogType.PAYMENT) {
           const client = (Array.isArray(state.clients) ? state.clients : []).find(c => c.id === clientId);
           if (client) {
@@ -470,12 +478,14 @@ const MobileCollectorMode: React.FC<MobileCollectorModeProps> = ({ state, addCol
                 printText(receiptText).catch(e => console.error("Auto print failed", e));
              });
 
-             // FIX: Usar '_system' en Capacitor para NO cerrar la app (espera 900ms para mostrar animación $)
+             // FIX: Usar '_system' en Capacitor para NO cerrar la app; espera al menos 900ms (animación $)
+             // y confirmación de subida a Supabase (máx. 3s) antes de pasar a segundo plano.
              const payPhone = client.phone;
              const payCountry = state.settings.country;
-             window.setTimeout(() => {
+             const minAnimDelay = new Promise<void>(resolve => window.setTimeout(resolve, 900));
+             Promise.all([minAnimDelay, syncPromise]).finally(() => {
                openWhatsApp(payPhone, 'registro', payCountry);
-             }, 900);
+             });
           }
       } else {
           // NO PAGO: enviar WhatsApp y limpiar selección

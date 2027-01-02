@@ -20,7 +20,7 @@ interface LoansProps {
   state: AppState;
   addLoan: (loan: Loan) => void;
   updateLoanDates: (loanId: string, newStartDate: string) => void;
-  addCollectionAttempt: (log: CollectionLog) => void;
+  addCollectionAttempt: (log: CollectionLog, skipSync?: boolean) => void;
   deleteCollectionLog: (logId: string) => void;
   updateClient?: (client: Client) => void;
   onForceSync?: (silent?: boolean) => Promise<void>;
@@ -801,8 +801,17 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
         notes: notes
       };
 
-      addCollectionAttempt(log);
+      addCollectionAttempt(log, true);
       setLastLogId(logId);
+      const syncPromise = (type === CollectionLogType.PAYMENT && onForceSync)
+        ? Promise.race([
+            onForceSync(true).catch(() => {}),
+            new Promise<void>(resolve => window.setTimeout(resolve, 3000))
+          ])
+        : Promise.resolve();
+      if (type !== CollectionLogType.PAYMENT && onForceSync) {
+        onForceSync(true).catch(() => {});
+      }
 
       if (client && type === CollectionLogType.PAYMENT) {
         // Saldo del ticket = saldo de la cartera (misma función) + este abono
@@ -856,17 +865,19 @@ const Loans: React.FC<LoansProps> = ({ state, addCollectionAttempt, deleteCollec
           printText(finalReceipt).catch(() => { });
         }).catch(() => { });
 
-        // WhatsApp (espera 900ms para que primero se vea completa la animación del símbolo $)
+        // WhatsApp: espera al menos 900ms (animación $) y confirmación de subida a Supabase (máx. 3s)
+        // para evitar que Android congele la app antes de completar el envío en redes lentas / exterior.
         if (client) {
           const targetPhone = normalizePhone(client.phone || '', state.settings.country);
           const wpUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent("registro")}`;
-          window.setTimeout(() => {
+          const minAnimDelay = new Promise<void>(resolve => window.setTimeout(resolve, 900));
+          Promise.all([minAnimDelay, syncPromise]).finally(() => {
             if (Capacitor.isNativePlatform()) {
               window.open(wpUrl, '_system');
             } else {
               window.open(wpUrl, '_blank');
             }
-          }, 900);
+          });
         }
       } else if (type === CollectionLogType.NO_PAGO) {
         const client = state.clients.find(c => c.id === loan.clientId);
